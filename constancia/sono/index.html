@@ -1,0 +1,2624 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Maré</title>
+<meta name="description" content="Despertador de ciclo: acompanha o sono pelo acelerômetro e microfone do celular e acorda você no sono leve.">
+<meta name="theme-color" content="#0b0d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Maré">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,200..700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: uma coluna de leitura noturna (até 540px); dormir, despertar, KSS e relatório abrem em tela cheia.
+   Tema único escuro de propósito: o app é usado no quarto apagado. Âmbar no lugar de branco/azul para pouca luz azul. */
+:root{
+  --night:#0b0d14; --panel:#121624; --panel-2:#191e32; --line:#262d46;
+  --ink:#ece4d4; --muted:#9c9fb4; --faint:#62677f;
+  --ember:#ff9d5c; --on-ember:#1c0f06;
+  --st-w:#c98500; --st-r:#9085e9; --st-l:#199e70; --st-d:#3987e5; --st-gap:#2c3147;
+  --good:#0ca30c; --warn:#fab219;
+  --danger:#ff7c6e;
+  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-body:"Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--ink);font:16px/1.5 var(--f-body);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--night);z-index:10}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+a{color:var(--ember)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.dim{color:var(--muted)}
+.wrap{max-width:540px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:calc(env(safe-area-inset-top,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 48px)}
+
+.brand{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+.brand h1{font:600 28px/1 var(--f-display);letter-spacing:-.02em;margin:0;display:flex;align-items:center;gap:8px}
+.brand svg{width:26px;height:26px}
+.brand small{color:var(--muted);font-size:13px}
+
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:6}
+.tabs button{border:0;background:transparent;color:var(--muted);border-radius:10px;padding:9px 4px;font:500 14px var(--f-body)}
+.tabs button[aria-selected="true"]{background:var(--panel-2);color:var(--ink)}
+.panel{display:flex;flex-direction:column;gap:18px;padding-top:20px}
+
+.eyebrow{font:500 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
+.wake-wrap{display:flex;flex-direction:column;gap:6px}
+.wake-time{display:flex;align-items:center;gap:14px;width:100%;border:0;background:transparent;color:var(--ink);padding:0;margin:0;text-align:left;cursor:pointer}
+.wake-time .t{font:250 clamp(68px,23vw,108px)/1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.wake-time .edit{font:500 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ember);border:1px solid rgba(255,157,92,.45);border-radius:999px;padding:6px 10px;white-space:nowrap}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.steps button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:10px 4px;font:500 14px var(--f-mono);font-variant-numeric:tabular-nums}
+.steps button:active{background:var(--panel-2)}
+.sheet-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.ts-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.ts-panel{position:relative;width:100%;max-width:540px;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;
+  padding-block:18px calc(env(safe-area-inset-bottom,0px) + 18px);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:14px;animation:sheetUp .22s ease-out}
+@keyframes sheetUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.wheels{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:220px}
+.wheel{height:220px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative;z-index:1;outline:none;
+  -webkit-mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent)}
+.wheel::-webkit-scrollbar{display:none}
+.wheel .pad{height:88px}
+.wheel .it{height:44px;line-height:44px;text-align:center;scroll-snap-align:center;font:300 34px var(--f-display);font-variant-numeric:tabular-nums;color:var(--muted);cursor:pointer}
+.wheel .it.on{color:var(--ink)}
+.wheel:focus-visible{box-shadow:inset 0 0 0 2px var(--ember);border-radius:12px}
+.wheels .colon{font:300 34px var(--f-display);color:var(--ink);z-index:1;padding:0 6px}
+.wheel-band{position:absolute;left:0;right:0;top:88px;height:44px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);pointer-events:none}
+.ts-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.ts-actions .btn-primary{padding:15px}
+.line{margin:0;font-size:17px;text-wrap:pretty}
+.line b{color:var(--ember);font-weight:700}
+.sub{margin:0;color:var(--muted);font-size:14px}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:8px 15px;font:500 14px var(--f-mono)}
+.chip[aria-pressed="true"]{border-color:var(--ember);color:var(--ember);background:rgba(255,157,92,.1)}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.row > span{min-width:0;flex:1 1 180px}
+.row > .switch, .row > .tag{flex:none}
+.row .lbl{font-weight:700}
+.row .hint{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.seg{display:inline-flex;background:var(--night);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--muted);border-radius:8px;padding:6px 11px;font-size:14px}
+.seg button[aria-pressed="true"]{background:var(--panel-2);color:var(--ink)}
+.snd{display:flex;flex-direction:column;gap:10px}
+.seg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.seg-grid button{padding:9px 8px}
+.snd .note button{border:0;background:none;color:var(--ember);padding:0;font:inherit;text-decoration:underline;text-underline-offset:3px}
+.switch{position:relative;width:52px;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--night);flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--faint);transition:transform .2s,background .2s}
+.switch[aria-checked="true"]{background:rgba(255,157,92,.18);border-color:var(--ember)}
+.switch[aria-checked="true"]::after{transform:translateX(22px);background:var(--ember)}
+
+.btn-primary{width:100%;border:0;border-radius:18px;background:var(--ember);color:var(--on-ember);font:650 20px var(--f-display);padding:19px 18px;letter-spacing:-.01em}
+.btn-primary:active{transform:translateY(1px)}
+.btn-ghost{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:10px 14px;font-size:15px}
+.btn-link{border:0;background:none;color:var(--ember);padding:0;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+
+details.card summary{cursor:pointer;list-style:none;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::after{content:"+";font:400 20px var(--f-mono);color:var(--muted)}
+details.card[open] summary::after{content:"–"}
+.checklist{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.checklist li::marker{color:var(--ember)}
+
+.meter{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;font-size:14px;color:var(--muted)}
+.bar{height:10px;border-radius:6px;background:var(--night);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ember);transition:width .12s linear}
+
+.nap-list{display:flex;flex-direction:column;gap:10px}
+.nap-opt{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:baseline;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:16px}
+.nap-opt .n{font:300 40px/1 var(--f-display);font-variant-numeric:tabular-nums;grid-row:span 2;min-width:2.2ch}
+.nap-opt .n small{font:500 13px var(--f-mono);color:var(--muted);margin-left:2px}
+.nap-opt strong{font-size:16px}
+.nap-opt span{color:var(--muted);font-size:14px}
+.nap-opt[aria-pressed="true"]{border-color:var(--ember);background:rgba(255,157,92,.07)}
+.nap-opt[aria-pressed="true"] .n{color:var(--ember)}
+
+.night-card{cursor:pointer;text-align:left;color:inherit}
+.night-card canvas{width:100%;height:46px;display:block}
+.night-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.tag{font:500 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--muted)}
+.tag.ex{color:var(--st-w);border-color:rgba(242,198,109,.4)}
+.nights{display:flex;flex-direction:column;gap:12px}
+.insight{background:transparent;border:1px dashed var(--line);border-radius:14px;padding:14px;font-size:15px;margin:0}
+
+.prose{display:flex;flex-direction:column;gap:6px;max-width:65ch}
+.prose h2{font:600 22px/1.2 var(--f-display);letter-spacing:-.01em;margin:22px 0 4px;text-wrap:balance}
+.prose h2:first-child{margin-top:4px}
+.prose p,.prose li{margin:0 0 8px;text-wrap:pretty}
+.prose ul{margin:0;padding-left:20px}
+.prose .ref{font-size:14px;color:var(--muted)}
+.prose .ref a{word-break:break-all}
+.prose figure{margin:8px 0 12px}
+.prose figure canvas{width:100%;height:150px;display:block}
+.prose figcaption{font-size:13px;color:var(--muted)}
+.callout{border-left:3px solid var(--ember);padding:2px 0 2px 12px;color:var(--ink)}
+
+/* tela cheia */
+.overlay{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 22px) max(20px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 22px) max(20px,env(safe-area-inset-left,0px))}
+#sleep{background:#000;color:var(--ember);user-select:none;-webkit-user-select:none}
+.sl-top{display:flex;justify-content:space-between;gap:10px;font:500 12px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;opacity:.35}
+.sl-center{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px}
+#sleep .clock{font:200 clamp(80px,28vw,150px)/1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.03em;opacity:.26;transition:opacity .6s}
+#sleep p{margin:0;opacity:.32;transition:opacity .6s;max-width:40ch}
+#sleep #slStatus{font-size:13px}
+#sleep.awake .clock{opacity:.9}
+#sleep.awake p{opacity:.85}
+#sleep .warn{color:var(--danger)}
+.sl-bottom{display:flex;flex-direction:column;gap:12px;opacity:.4;transition:opacity .6s}
+#sleep.awake .sl-bottom{opacity:1}
+.hold{position:relative;overflow:hidden;border:1px solid rgba(255,157,92,.45);background:transparent;color:var(--ember);border-radius:14px;padding:14px;font-weight:700}
+.hold .fill{position:absolute;inset:0;width:0;background:rgba(255,157,92,.22)}
+.hold.holding .fill{width:100%;transition:width 1.5s linear}
+.hold span{position:relative}
+
+#alarm{background:#120c14;color:#fff3e4;overflow:hidden}
+.sun{position:absolute;inset:-20% -40%;background:radial-gradient(60% 45% at 50% 100%,#ffd08a 0%,#ff9d5c 22%,#c4532e 42%,rgba(90,38,40,.6) 62%,rgba(18,12,20,0) 80%);transform:translateY(20%);animation:rise 60s ease-out forwards}
+@keyframes rise{to{transform:translateY(0)}}
+.al-center{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.al-eyebrow{font:500 13px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;margin:0;opacity:.8}
+.al-clock{font:250 clamp(84px,30vw,160px)/1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#alReason{margin:0;font-size:17px;max-width:36ch;text-wrap:pretty}
+.al-actions{position:relative;display:flex;flex-direction:column;gap:10px}
+.btn-dawn{border:0;border-radius:18px;background:#fff3e4;color:#2a140b;font:650 22px var(--f-display);padding:20px}
+.btn-dawn-ghost{border:1px solid rgba(255,243,228,.5);background:transparent;color:#fff3e4;border-radius:14px;padding:14px;font-weight:700}
+.al-task{position:relative;flex:1;display:flex;flex-direction:column;gap:18px;justify-content:space-between;max-width:480px;width:100%;margin:0 auto}
+.tk-head{display:flex;flex-direction:column;gap:8px}
+.tk-title{margin:0;font:600 26px/1.15 var(--f-display);text-wrap:balance}
+.tk-bar{height:8px;border-radius:5px;background:rgba(255,243,228,.18);overflow:hidden}
+.tk-bar i{display:block;height:100%;width:0;background:#fff3e4;transition:width .2s}
+.tk-note{margin:0;font-size:14px;opacity:.85;min-height:1.4em}
+.tk-body{display:flex;flex-direction:column;gap:14px}
+.tk-prob{font:300 clamp(40px,12vw,58px)/1.1 var(--f-display);text-align:center;font-variant-numeric:tabular-nums;margin:0}
+.tk-ans{min-height:58px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid rgba(255,243,228,.35);font:500 34px/58px var(--f-mono);text-align:center;font-variant-numeric:tabular-nums}
+.tk-ans.bad,.mem-grid.bad{animation:nope .35s}
+.tk-ans.bad{border-color:#ff7c6e}
+@keyframes nope{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.keypad button{border:0;border-radius:14px;background:rgba(255,243,228,.14);color:#fff3e4;font:500 26px var(--f-display);padding:13px 0;touch-action:manipulation}
+.keypad button:active{background:rgba(255,243,228,.3)}
+.keypad button.ok{background:#fff3e4;color:#2a140b;font-weight:650;font-size:20px}
+.tk-count{text-align:center;font:250 clamp(84px,28vw,140px)/1 var(--f-display);font-variant-numeric:tabular-nums;margin:0}
+.tk-count small{font:400 22px var(--f-body);opacity:.8;margin-left:6px;letter-spacing:0}
+.tk-hint{text-align:center;margin:0;font-size:17px}
+.mem-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:min(100%,330px);margin:0 auto}
+.mem-grid button{aspect-ratio:1;border:0;border-radius:16px;background:rgba(255,243,228,.14);transition:background .12s,transform .12s;touch-action:manipulation}
+.mem-grid button.lit{background:#fff3e4;transform:scale(.95)}
+.mem-grid button.miss{background:#ff7c6e}
+.seg-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+.sheet{background:var(--night);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet-in{max-width:540px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.sheet h2{font:600 26px/1.15 var(--f-display);letter-spacing:-.01em;margin:0;text-wrap:balance}
+.kss-list{display:flex;flex-direction:column;gap:6px}
+.kss-list button{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:11px 14px;font-size:15px}
+.kss-list b{font:600 20px var(--f-display);color:var(--ember);text-align:center}
+
+.rp-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.big{font:300 clamp(40px,12vw,58px)/1.02 var(--f-display);letter-spacing:-.02em;margin:0}
+.big small{display:block;font:400 15px var(--f-body);color:var(--muted);letter-spacing:0;margin-top:6px}
+.stats{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.stats div{background:var(--panel);padding:12px;min-width:0}
+.stats dt{font:500 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.stats dd{margin:4px 0 0;font:500 19px var(--f-display);font-variant-numeric:tabular-nums}
+.hypno{width:100%;height:210px;display:block}
+.stack{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}
+.stack i{display:block;height:100%}
+.legend{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-size:14px}
+.legend-row{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.legend .dash{width:16px;height:0;border-top:2px dashed var(--ink);opacity:.6;border-radius:0;background:none!important}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:0}
+.kpis div{background:var(--panel-2);padding:10px 12px;min-width:0}
+.kpis dt{font:500 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpis dd{margin:3px 0 0;font:500 18px var(--f-display);font-variant-numeric:tabular-nums}
+.chart-wrap{position:relative}
+.chart-wrap canvas{width:100%;height:230px;display:block;touch-action:pan-y;cursor:pointer}
+.chart-wrap.small canvas{height:180px}
+.ctip{position:absolute;top:6px;z-index:4;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;width:178px;box-shadow:0 10px 24px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:3px}
+.ctip b{font-size:14px;margin-bottom:2px}
+.ctip .r{display:flex;align-items:center;gap:8px}
+.ctip .r i{width:9px;height:9px;border-radius:2px;flex:none}
+.ctip .r em{font-style:normal;margin-left:auto;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.ctip button{margin-top:6px;border:0;background:none;color:var(--ember);padding:0;text-align:left;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.chips-scroll{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips-scroll::-webkit-scrollbar{display:none}
+.chips-scroll .chip{flex:none;padding:7px 13px;font-size:13px}
+details.tbl summary{cursor:pointer;color:var(--ember);font-size:14px;list-style:none}
+details.tbl summary::-webkit-details-marker{display:none}
+details.tbl[open] summary{margin-bottom:8px}
+.tbl-wrap{overflow-x:auto}
+.tbl-wrap table{border-collapse:collapse;font-size:13px;width:100%;font-variant-numeric:tabular-nums}
+.tbl-wrap th,.tbl-wrap td{padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+.tbl-wrap th{font:500 11px var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.tbl-wrap th:first-child,.tbl-wrap td:first-child{text-align:left}
+.tips{display:flex;flex-direction:column;gap:16px}
+.tipx{border-left:3px solid var(--lvl);padding-left:12px;display:flex;flex-direction:column;gap:6px}
+.tipx .lvl{font:600 11px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--lvl)}
+.tipx h3{margin:0;font:700 16.5px/1.3 var(--f-body);text-wrap:balance}
+.tipx p{margin:0;color:var(--muted);font-size:14.5px;text-wrap:pretty}
+.tipx ul{margin:0;padding-left:18px;font-size:15px;display:flex;flex-direction:column;gap:4px}
+.tipx .src{font-size:12.5px;color:var(--faint)}
+.tipx .src a{color:var(--muted)}
+.lvl-alerta{--lvl:var(--danger)} .lvl-atencao{--lvl:var(--warn)} .lvl-ok{--lvl:var(--good)}
+.facts{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:15px}
+.legend span{display:flex;align-items:center;gap:8px;min-width:0}
+.legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.legend em{font-style:normal;margin-left:auto;font-family:var(--f-mono);color:var(--muted);font-size:13px}
+.wake-box{border-left:3px solid var(--ember);padding:2px 0 2px 12px;display:flex;flex-direction:column;gap:4px}
+.wake-box p{margin:0}
+.note{font-size:13px;color:var(--muted);margin:0}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+
+.banner{background:rgba(255,124,110,.08);border:1px solid rgba(255,124,110,.4);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:15px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);background:var(--panel-2);border:1px solid var(--line);color:var(--ink);padding:12px 16px;border-radius:12px;max-width:min(92vw,460px);z-index:80;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+
+@media (prefers-reduced-motion: reduce){
+  .sun{animation:none;transform:none}
+  *{transition:none!important}
+}
+@media (min-width:600px){ .wrap{padding-top:calc(env(safe-area-inset-top,0px) + 32px)} }
+</style>
+</head>
+<body>
+<a href="../" style="position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:14px;z-index:5;color:#e9ecfa;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 12px;font:600 13px system-ui,sans-serif;text-decoration:none">‹ Constância</a>
+<div class="wrap">
+  <header class="brand">
+    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M20.5 4.5a11.5 11.5 0 1 0 7 20.6A12.5 12.5 0 0 1 20.5 4.5z" fill="#ff9d5c"/><path d="M3 23c3 0 3-2.2 6-2.2S12 23 15 23s3-2.2 6-2.2 3 2.2 6 2.2" fill="none" stroke="#6198ea" stroke-width="2" stroke-linecap="round"/></svg>Maré</h1>
+    <small>despertador de ciclo</small>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button role="tab" id="tab-noite" aria-controls="p-noite" aria-selected="true">Noite</button>
+    <button role="tab" id="tab-cochilo" aria-controls="p-cochilo" aria-selected="false">Cochilo</button>
+    <button role="tab" id="tab-noites" aria-controls="p-noites" aria-selected="false">Noites</button>
+    <button role="tab" id="tab-ciencia" aria-controls="p-ciencia" aria-selected="false">Ciência</button>
+  </nav>
+
+  <!-- NOITE -->
+  <section class="panel" id="p-noite" role="tabpanel" aria-labelledby="tab-noite">
+    <div class="wake-wrap">
+      <p class="eyebrow" id="wakeLbl">Acordar até</p>
+      <button type="button" class="wake-time" id="wakeBtn" aria-haspopup="dialog"><span class="t" id="wakeTxt">06:30</span><span class="edit">Alterar</span></button>
+      <div class="steps" role="group" aria-label="Ajuste rápido do horário">
+        <button type="button" data-d="-60">−1 h</button><button type="button" data-d="-15">−15 min</button>
+        <button type="button" data-d="15">+15 min</button><button type="button" data-d="60">+1 h</button>
+      </div>
+      <p class="line" id="nightLine"></p>
+      <p class="sub" id="bedLine"></p>
+    </div>
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:8px">Janela inteligente</p>
+      <div class="chips" id="winChips">
+        <button class="chip" data-v="10">10 min</button>
+        <button class="chip" data-v="20">20 min</button>
+        <button class="chip" data-v="30">30 min</button>
+        <button class="chip" data-v="45">45 min</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span><span class="lbl">Microfone</span><span class="hint">Ronco e ruídos de lençol. Analisado ao vivo, nada é gravado.</span></span>
+        <button class="switch" id="micSw" role="switch" aria-checked="true" aria-label="Usar microfone"></button>
+      </div>
+      <div class="row">
+        <span><span class="lbl">Colchão</span><span class="hint">Macio amortece o movimento: o sensor fica mais sensível.</span></span>
+        <div class="seg" id="matSeg">
+          <button data-v="firme">Firme</button><button data-v="medio">Médio</button><button data-v="macio">Macio</button>
+        </div>
+      </div>
+      <div class="snd">
+        <div class="row">
+          <span><span class="lbl">Som do alarme</span><span class="hint">Toca no volume de mídia do celular: deixe no máximo.</span></span>
+          <button class="btn-link" id="preview">Ouvir</button>
+        </div>
+        <div class="seg seg-grid" id="sndSeg">
+          <button data-v="epico">Épico</button><button data-v="amanhecer">Amanhecer</button>
+          <button data-v="sinos">Sinos</button><button data-v="custom">Minha música</button>
+        </div>
+        <p class="note" id="customInfo" hidden></p>
+        <input type="file" id="customFile" accept="audio/*" hidden>
+      </div>
+      <div class="row">
+        <span><span class="lbl">Volume crescente</span><span class="hint">Começa em 30% e chega ao máximo em 20 s. Desligado, toca no máximo desde o início.</span></span>
+        <button class="switch" id="rampSw" role="switch" aria-checked="true" aria-label="Volume crescente"></button>
+      </div>
+      <div class="snd">
+        <div class="row">
+          <span><span class="lbl">Tarefa para desligar</span><span class="hint">O alarme só para depois da tarefa. O som baixa enquanto você faz e volta ao máximo se você parar por 20 s.</span></span>
+          <button class="btn-link" id="taskTry" hidden>Testar</button>
+        </div>
+        <div class="seg seg-grid seg-3" id="taskSeg">
+          <button data-v="none">Nenhuma</button><button data-v="math">Contas</button><button data-v="shake">Sacudir</button>
+          <button data-v="memory">Memória</button><button data-v="walk">Andar</button>
+        </div>
+        <div class="seg" id="lvlSeg" hidden><button data-v="facil">Fácil</button><button data-v="medio">Médio</button><button data-v="dificil">Difícil</button></div>
+        <p class="note" id="taskInfo" hidden></p>
+      </div>
+      <div class="row">
+        <span><span class="lbl">Soneca</span><span class="hint">Desligada, o alarme não oferece soneca.</span></span>
+        <button class="switch" id="snoozeSw" role="switch" aria-checked="true" aria-label="Permitir soneca"></button>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="startNight">Começar a noite</button>
+
+    <details class="card">
+      <summary>Antes de deitar</summary>
+      <ul class="checklist">
+        <li>Celular na tomada: a tela fica ligada a noite toda.</li>
+        <li>Sobre o colchão, perto do travesseiro, tela para baixo.</li>
+        <li>Volume de <b>mídia</b> no máximo: é ele que controla o alarme do navegador. No iPhone, modo silencioso desligado.</li>
+        <li>Não perturbe ligado, para notificações não acenderem nada.</li>
+        <li>Coloque também um despertador comum 5 min depois do limite. Se o navegador fechar, ele te salva.</li>
+      </ul>
+    </details>
+
+    <details class="card" id="testCard">
+      <summary>Testar sensores</summary>
+      <div class="meter"><span>Movimento</span><div class="bar"><i id="mMove"></i></div></div>
+      <div class="meter"><span>Som</span><div class="bar"><i id="mSound"></i></div></div>
+      <p class="mono dim" id="testLog" style="margin:0;font-size:13px">Deixe o celular no colchão e bata de leve ao lado dele. A barra de movimento deve subir.</p>
+      <div><button class="btn-ghost" id="testBtn">Iniciar teste</button></div>
+    </details>
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:8px">Última noite</p>
+      <div id="lastNight"></div>
+    </div>
+  </section>
+
+  <!-- COCHILO -->
+  <section class="panel" id="p-cochilo" role="tabpanel" aria-labelledby="tab-cochilo" hidden>
+    <div class="nap-list" id="napList">
+      <button class="nap-opt" data-v="10"><span class="n">10<small>min</small></span><strong>Rápido</strong><span>Melhora imediata e quase sem grogue. O melhor depois de noite curta ou plantão.</span></button>
+      <button class="nap-opt" data-v="20"><span class="n">20<small>min</small></span><strong>Power nap</strong><span>Bom ganho, mas pode levar uns 30 min para o efeito aparecer.</span></button>
+      <button class="nap-opt" data-v="90"><span class="n">90<small>min</small></span><strong>Ciclo completo</strong><span>Passa por N3 e REM e termina no sono leve. Janela de 15 min no fim.</span></button>
+    </div>
+    <p class="line" id="napLine"></p>
+    <p class="sub">O tempo conta a partir de quando você pega no sono, não de quando deita. Se o sono não vier em 25 min, eu toco assim mesmo.</p>
+    <button class="btn-primary" id="startNap">Começar cochilo</button>
+  </section>
+
+  <!-- NOITES -->
+  <section class="panel" id="p-noites" role="tabpanel" aria-labelledby="tab-noites" hidden>
+    <div class="card" id="trendCard">
+      <div class="row">
+        <span><span class="lbl">Evolução</span><span class="hint" id="trendHint"></span></span>
+        <div class="seg" id="rangeSeg"><button data-v="7">7</button><button data-v="14">14</button><button data-v="30">30</button></div>
+      </div>
+      <dl class="kpis" id="trendKpis"></dl>
+      <div class="chart-wrap" id="stackWrap"><canvas id="stackCv" aria-label="Tempo em cada estágio por noite, em horas"></canvas><div class="ctip" hidden></div></div>
+      <div class="legend legend-row" id="stackLegend"></div>
+      <div class="chips-scroll" id="metricSeg" role="group" aria-label="Métrica do gráfico de linha">
+        <button class="chip" data-v="tst">Sono total</button><button class="chip" data-v="R">REM</button><button class="chip" data-v="D">Profundo</button>
+        <button class="chip" data-v="latency">Latência</button><button class="chip" data-v="waso">Acordado</button><button class="chip" data-v="eff">Eficiência</button><button class="chip" data-v="kss">Sonolência</button>
+      </div>
+      <div class="chart-wrap small" id="lineWrap"><canvas id="lineCv" aria-label="Métrica escolhida por noite"></canvas><div class="ctip" hidden></div></div>
+      <details class="tbl"><summary>Ver em tabela</summary><div class="tbl-wrap"><table id="trendTable"></table></div></details>
+      <div class="actions"><button class="btn-ghost" id="periodPdf">Baixar PDF do período</button><button class="btn-ghost" id="periodShare" hidden>Compartilhar</button></div>
+    </div>
+    <div class="card" id="analysisCard"></div>
+    <p class="insight" id="insight"></p>
+    <div class="nights" id="nights"></div>
+  </section>
+
+  <!-- CIÊNCIA -->
+  <section class="panel" id="p-ciencia" role="tabpanel" aria-labelledby="tab-ciencia" hidden>
+    <article class="prose">
+      <h2>O que acontece numa noite</h2>
+      <p>O sono anda em ciclos de cerca de 90 minutos: N1 → N2 → N3 → N2 → REM. No começo da noite, a adenosina acumulada durante a vigília inibe os sistemas que mantêm o córtex acordado, e os neurônios talamocorticais passam a disparar em salvas sincrônicas: são as ondas delta do N3. À medida que essa pressão é paga, o N3 encurta. O REM, mais preso ao relógio circadiano, faz o caminho oposto e se alonga perto da manhã.</p>
+      <figure>
+        <canvas id="sciHypno" aria-label="Hipnograma de exemplo: N3 concentrado nos primeiros ciclos, REM crescendo no fim da noite"></canvas>
+        <figcaption>Noite de exemplo analisada pelo Maré. Os blocos de profundo ficam no começo; os de REM, no fim. A faixa laranja é a janela do alarme.</figcaption>
+      </figure>
+
+      <h2>Por que a hora exata de acordar importa</h2>
+      <p>Acordar de repente em N3 produz mais inércia do sono do que acordar em N1 ou N2; o REM fica no meio (Tassi &amp; Muzet, 2000). Depois de privação, quanto maior a potência delta nos minutos antes do despertar, pior o desempenho em seguida (Tassi et al., 2005). A inércia piora com dívida de sono e quando você acorda no vale da temperatura corporal, na madrugada (Hilditch &amp; McHill, 2019).</p>
+      <p class="callout">O alarme tenta te pegar entre um ciclo e outro, quando o cérebro já está perto da superfície.</p>
+
+      <h2>O que o celular consegue ver</h2>
+      <p>O acelerômetro sente o movimento que o seu corpo passa ao colchão; o microfone, o farfalhar do lençol e o ronco. Movimentos grandes aparecem acordado, em N1/N2 e nas viradas de posição que costumam fechar cada ciclo.</p>
+      <p>O problema é que REM e N3 são ambos imóveis. No REM o córtex está quase tão ativo quanto acordado, mas os motoneurônios somáticos são inibidos ativamente por GABA-A, GABA-B e glicina (Peever, 2011), num circuito que sai do núcleo sublaterodorsal da ponte e passa por pré-motoneurônios do bulbo ventromedial (Luppi et al., 2011). O resultado é atonia. No N3 não há atonia, mas o tônus é baixo e quase não há movimento. Para um sensor de movimento, os dois são silêncio.</p>
+      <p>Por isso o Maré não <em>vê</em> o REM: ele infere. Imobilidade de 10 minutos ou mais vira "profundo" ou "REM" conforme a posição dentro do ciclo, o número do ciclo (N3 no início dos primeiros, REM no fim dos últimos) e a taxa de microcontrações, que lembram os abalos fásicos do REM.</p>
+
+      <h2>Quão confiável é</h2>
+      <p>Comparado à polissonografia, um app de iPhone acertou cerca de 86% das épocas em sono × vigília, mas só cerca de 46% dos estágios (Bhat et al., 2015). Em outro estudo, nenhum dos quatro apps testados, Sleep Cycle incluído, conseguiu detectar REM (Fino et al., 2019).</p>
+      <p>Na prática: confie no "dormindo × acordado" e nos momentos de movimento; trate profundo e REM como estimativa. É por isso que o despertador não depende dessa separação. Ele toca no primeiro movimento dentro da janela, que é o sinal que o sensor mede bem e que marca sono leve ou transição de ciclo.</p>
+
+      <h2>Cochilo</h2>
+      <p>Depois de uma noite cortada para cerca de 5 h, um cochilo de 10 min trouxe melhora imediata de sonolência e desempenho; o de 20 min, melhora a partir de uns 35 min depois; o de 30 min causou inércia antes de ajudar (Brooks &amp; Lack, 2006). Como o N3 aparece mais cedo quando você está em dívida de sono, o cronômetro do Maré conta a partir do início do sono detectado.</p>
+
+      <h2>Tarefa para desligar</h2>
+      <p>Desligar o alarme ainda grogue e voltar a dormir é comum: nos primeiros minutos, a inércia do sono reduz atenção e julgamento (Tassi &amp; Muzet, 2000). A tarefa obriga alguns minutos de vigília ativa antes de o alarme parar, e "Andar" ainda tira você da cama. As contas parecem mais difíceis logo ao acordar justamente por causa da inércia, então vale começar pelo nível fácil. A luz está entre as contramedidas estudadas para a inércia (Hilditch &amp; McHill, 2019): abra a janela ou acenda a luz enquanto faz a tarefa.</p>
+
+      <h2>Como o algoritmo decide</h2>
+      <ul>
+        <li>Épocas de 30 s. A atividade de cada época soma a intensidade de movimento de cada segundo acima do ruído do próprio aparelho (limiar adaptativo: percentil 30 dos últimos 10 min).</li>
+        <li>Sono × vigília: média ponderada de 4 min antes a 2 min depois de cada época, no estilo de Cole-Kripke (1992).</li>
+        <li>Início do sono: 5 min seguidos sem movimento (3 min no cochilo).</li>
+        <li>Ciclos: a maior mudança de posição entre 70 e 120 min depois do ciclo anterior. Sem movimento claro, assume 90 min.</li>
+        <li>Ronco: sons que se repetem a cada 2–7 s com ritmo regular são separados de ruídos isolados e não contam como movimento.</li>
+        <li>Na janela, um movimento de 2 s ou mais dispara o alarme. Sem movimento, ele toca no horário limite.</li>
+      </ul>
+
+      <h2>Como o Maré monta as dicas</h2>
+      <p>A análise olha as últimas 7 noites e a noite do relatório, e só aponta um padrão a partir de 3 noites. Cada dica traz o mecanismo, o que fazer e a fonte. A ordem segue o peso de cada achado:</p>
+      <ul>
+        <li><b>Duração:</b> média abaixo de 7 h, o mínimo do consenso da AASM e da Sleep Research Society. O horário sugerido para deitar parte do seu horário de acordar típico.</li>
+        <li><b>Regularidade:</b> variação do ponto médio do sono acima de 60 min entre as noites.</li>
+        <li><b>Latência:</b> mediana acima de 30 min, com controle de estímulos da TCC-I e o corte de cafeína 6 h antes de deitar.</li>
+        <li><b>Fragmentação:</b> eficiência abaixo de 85% ou mais de 30 min acordado depois de dormir.</li>
+        <li><b>Ronco:</b> em 3 noites ou mais da semana, com orientação de posição e sinais de alerta para apneia.</li>
+        <li><b>Despertar:</b> sonolência alta ao acordar ou alarme no horário limite.</li>
+        <li><b>Sono diurno:</b> noites dormidas de dia, como depois de plantão.</li>
+      </ul>
+      <p>As médias de profundo e REM aparecem no gráfico, mas não geram dicas sozinhas: pelo celular elas são estimadas pela posição no ciclo, e uma dica em cima de uma estimativa seria só uma estimativa a mais.</p>
+
+      <h2>Limites</h2>
+      <ul>
+        <li>O navegador pausa os sensores com a tela apagada. Por isso a tela fica ligada, em preto, e o despertador comum de segurança é obrigatório.</li>
+        <li>Cama de casal, pet e colchão muito grosso confundem o acelerômetro.</li>
+        <li>Não serve para diagnóstico. Ronco alto com pausas e engasgos é motivo para polissonografia, não para app.</li>
+      </ul>
+
+      <h2>Referências</h2>
+      <p class="ref">Artigos via PubMed.</p>
+      <p class="ref">Tassi P, Muzet A. Sleep inertia. <i>Sleep Med Rev</i>. 2000;4(4):341-53. <a href="https://doi.org/10.1053/smrv.2000.0098" target="_blank" rel="noopener">doi:10.1053/smrv.2000.0098</a></p>
+      <p class="ref">Tassi P, et al. EEG spectral power and cognitive performance during sleep inertia. <i>Physiol Behav</i>. 2006;87(1):177-84. <a href="https://doi.org/10.1016/j.physbeh.2005.09.017" target="_blank" rel="noopener">doi:10.1016/j.physbeh.2005.09.017</a></p>
+      <p class="ref">Hilditch CJ, McHill AW. Sleep inertia: current insights. <i>Nat Sci Sleep</i>. 2019;11:155-65. <a href="https://doi.org/10.2147/NSS.S188911" target="_blank" rel="noopener">doi:10.2147/NSS.S188911</a></p>
+      <p class="ref">Peever J. Control of motoneuron function and muscle tone during REM sleep, REM sleep behavior disorder and cataplexy/narcolepsy. <i>Arch Ital Biol</i>. 2011;149(4):454-66. <a href="https://doi.org/10.4449/aib.v149i4.1257" target="_blank" rel="noopener">doi:10.4449/aib.v149i4.1257</a></p>
+      <p class="ref">Luppi PH, et al. The neuronal network responsible for paradoxical sleep and its dysfunctions causing narcolepsy and REM behavior disorder. <i>Sleep Med Rev</i>. 2011;15(3):153-63. <a href="https://doi.org/10.1016/j.smrv.2010.08.002" target="_blank" rel="noopener">doi:10.1016/j.smrv.2010.08.002</a></p>
+      <p class="ref">Bhat S, et al. Is there a clinical role for smartphone sleep apps? <i>J Clin Sleep Med</i>. 2015;11(7):709-15. <a href="https://doi.org/10.5664/jcsm.4840" target="_blank" rel="noopener">doi:10.5664/jcsm.4840</a></p>
+      <p class="ref">Fino E, et al. (Not so) Smart sleep tracking through the phone. <i>J Sleep Res</i>. 2020;29(1):e12935. <a href="https://doi.org/10.1111/jsr.12935" target="_blank" rel="noopener">doi:10.1111/jsr.12935</a></p>
+      <p class="ref">Brooks A, Lack L. A brief afternoon nap following nocturnal sleep restriction: which nap duration is most recuperative? <i>Sleep</i>. 2006;29(6):831-40. <a href="https://doi.org/10.1093/sleep/29.6.831" target="_blank" rel="noopener">doi:10.1093/sleep/29.6.831</a></p>
+      <p class="ref">Watson NF, et al. Recommended amount of sleep for a healthy adult: AASM/SRS consensus. <i>Sleep</i>. 2015;38(6):843-4. <a href="https://doi.org/10.5665/sleep.4716" target="_blank" rel="noopener">doi:10.5665/sleep.4716</a></p>
+      <p class="ref">Windred DP, et al. Sleep regularity is a stronger predictor of mortality risk than sleep duration. <i>Sleep</i>. 2024;47(1). <a href="https://doi.org/10.1093/sleep/zsad253" target="_blank" rel="noopener">doi:10.1093/sleep/zsad253</a></p>
+      <p class="ref">Qaseem A, et al. Management of chronic insomnia disorder in adults (ACP). <i>Ann Intern Med</i>. 2016;165(2):125-33. <a href="https://doi.org/10.7326/M15-2175" target="_blank" rel="noopener">doi:10.7326/M15-2175</a></p>
+      <p class="ref">Drake C, et al. Caffeine effects on sleep taken 0, 3, or 6 hours before going to bed. <i>J Clin Sleep Med</i>. 2013;9(11):1195-200. <a href="https://doi.org/10.5664/jcsm.3170" target="_blank" rel="noopener">doi:10.5664/jcsm.3170</a></p>
+      <p class="ref">Ebrahim IO, et al. Alcohol and sleep I: effects on normal sleep. <i>Alcohol Clin Exp Res</i>. 2013;37(4):539-49. <a href="https://doi.org/10.1111/acer.12006" target="_blank" rel="noopener">doi:10.1111/acer.12006</a></p>
+      <p class="ref">Kredlow MA, et al. The effects of physical activity on sleep: a meta-analytic review. <i>J Behav Med</i>. 2015;38(3):427-49. <a href="https://doi.org/10.1007/s10865-015-9617-6" target="_blank" rel="noopener">doi:10.1007/s10865-015-9617-6</a></p>
+      <p class="ref">Ravesloot MJL, et al. The undervalued potential of positional therapy in position-dependent snoring and OSA. <i>Sleep Breath</i>. 2013;17(1):39-49. <a href="https://doi.org/10.1007/s11325-012-0683-5" target="_blank" rel="noopener">doi:10.1007/s11325-012-0683-5</a></p>
+      <p class="ref">Liira J, et al. Pharmacological interventions for sleepiness and sleep disturbances caused by shift work. <i>Cochrane Database Syst Rev</i>. 2014;(8):CD009776. <a href="https://doi.org/10.1002/14651858.CD009776.pub2" target="_blank" rel="noopener">doi:10.1002/14651858.CD009776.pub2</a></p>
+      <p class="ref">Cole RJ, et al. Automatic sleep/wake identification from wrist activity. <i>Sleep</i>. 1992;15(5):461-9. <a href="https://doi.org/10.1093/sleep/15.5.461" target="_blank" rel="noopener">doi:10.1093/sleep/15.5.461</a></p>
+    </article>
+  </section>
+</div>
+
+<!-- DORMINDO -->
+<div id="sleep" class="overlay" hidden>
+  <div class="sl-top"><span id="slMode">Noite</span><span id="slSensors"></span></div>
+  <div class="sl-center">
+    <div class="clock" id="slClock">00:00</div>
+    <p id="slLine"></p>
+    <p id="slStatus" class="mono"></p>
+  </div>
+  <div class="sl-bottom">
+    <p style="font-size:14px">Toque na tela para ver detalhes. Celular na tomada, virado para baixo, perto do travesseiro.</p>
+    <button class="hold" id="holdStop"><span class="fill"></span><span>Segure para encerrar</span></button>
+  </div>
+</div>
+
+<!-- DESPERTAR -->
+<div id="alarm" class="overlay" hidden>
+  <div class="sun"></div>
+  <div class="al-center">
+    <p class="al-eyebrow" id="alEyebrow">Bom dia</p>
+    <div class="al-clock" id="alClock">06:30</div>
+    <p id="alReason"></p>
+  </div>
+  <div class="al-actions">
+    <button class="btn-dawn" id="alStop">Acordei</button>
+    <button class="btn-dawn-ghost" id="alSnooze">Soneca 5 min</button>
+  </div>
+  <div class="al-task" id="alTask" hidden>
+    <div class="tk-head">
+      <p class="al-eyebrow" id="tkEyebrow">Para desligar</p>
+      <p class="tk-title" id="tkTitle"></p>
+      <div class="tk-bar" role="progressbar" aria-label="Progresso da tarefa" aria-valuemin="0" aria-valuemax="100" id="tkBarWrap"><i id="tkBar"></i></div>
+      <p class="tk-note" id="tkNote" aria-live="polite"></p>
+    </div>
+    <div class="tk-body" id="tkBody"></div>
+    <button class="btn-dawn-ghost" id="tkExit" hidden>Fechar teste</button>
+  </div>
+</div>
+
+<!-- KSS -->
+<div id="kss" class="overlay sheet" hidden>
+  <div class="sheet-in">
+    <h2>Como você está agora?</h2>
+    <p class="sub">Escala de Sonolência de Karolinska. Responda sem pensar muito: é ela que mostra, com o tempo, se acordar no movimento te deixa menos grogue.</p>
+    <div class="kss-list" id="kssList"></div>
+    <div><button class="btn-ghost" id="kssSkip">Pular</button></div>
+  </div>
+</div>
+
+<!-- RELATÓRIO -->
+<div id="report" class="overlay sheet" hidden>
+  <div class="sheet-in" id="reportIn"></div>
+</div>
+
+<!-- SELETOR DE HORÁRIO -->
+<div id="timeSheet" class="sheet-modal" role="dialog" aria-modal="true" aria-labelledby="tsTitle" hidden>
+  <div class="ts-backdrop" id="tsBackdrop"></div>
+  <div class="ts-panel">
+    <p class="eyebrow" id="tsTitle">Acordar até</p>
+    <div class="wheels">
+      <div class="wheel-band" aria-hidden="true"></div>
+      <div class="wheel" id="whH" tabindex="0" role="listbox" aria-label="Hora"></div>
+      <span class="colon">:</span>
+      <div class="wheel" id="whM" tabindex="0" role="listbox" aria-label="Minutos"></div>
+    </div>
+    <p class="sub" id="tsInfo"></p>
+    <div class="ts-actions"><button type="button" class="btn-ghost" id="tsCancel">Cancelar</button><button type="button" class="btn-primary" id="tsSave">Salvar</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+/* Maré — núcleo de análise (puro, sem DOM). Testável em Node. */
+const Core = (() => {
+  const EPOCH_S = 30;
+  const EPM = 60 / EPOCH_S; // épocas por minuto
+
+  const T = {
+    moveAct: 1.5,     // atividade mínima de uma época para contar como "movimento"
+    moveSec: 2,       // ou: nº de segundos com movimento dentro da época
+    majorAct: 6,      // mudança de posição (candidata a fronteira de ciclo)
+    wakeD: 4,         // escore ponderado acima disso = vigília
+    onsetNight: 5 * EPM,
+    onsetNap: 3 * EPM,
+    deepStill: 10 * EPM,  // imobilidade contínua que separa "leve" de "profundo/REM"
+    cycle: 90 * EPM,
+    cycleMin: 70 * EPM,
+    cycleMax: 120 * EPM,
+    actCap: 40
+  };
+
+  // Janela ponderada no espírito de Cole-Kripke (1992): passado, presente e um pouco de futuro.
+  const W = [[-8, .04], [-7, .04], [-6, .05], [-5, .05], [-4, .06], [-3, .07], [-2, .09],
+             [-1, .12], [0, .30], [1, .10], [2, .08], [3, .05], [4, .04]];
+
+  // Propensão a N3 cai e a REM sobe ao longo dos ciclos (índice = ciclo-1).
+  const W3 = [1, .75, .4, .15, .05];
+  const WR = [.35, .6, .85, 1, 1];
+
+  const act = e => e.gap ? 0 : Math.min(T.actCap, (e.a || 0) + 1.5 * (e.s || 0));
+  const isMove = e => !e.gap && (act(e) >= T.moveAct || (e.m || 0) >= T.moveSec);
+  const isTwitch = e => !e.gap && !isMove(e) && act(e) > 0.2;
+  const g = (p, c, w) => Math.exp(-(((p - c) / w) ** 2));
+
+  function dScores(ep) {
+    const n = ep.length, A = ep.map(act), D = new Array(n);
+    for (let t = 0; t < n; t++) {
+      let d = 0;
+      for (const [k, w] of W) {
+        const i = t + k;
+        if (i >= 0 && i < n) d += w * A[i];
+      }
+      D[t] = d;
+    }
+    return D;
+  }
+
+  function findOnset(ep, D, need) {
+    let run = 0;
+    for (let t = 0; t < ep.length; t++) {
+      const ok = !ep[t].gap && !isMove(ep[t]) && D[t] < T.wakeD;
+      run = ok ? run + 1 : 0;
+      if (run >= need) return t - need + 1;
+    }
+    return -1;
+  }
+
+  function cycleBounds(ep, onset) {
+    const n = ep.length, bounds = [onset];
+    let b = onset;
+    for (;;) {
+      const lo = b + T.cycleMin, hi = Math.min(n - 1, b + T.cycleMax);
+      if (lo >= n) break;
+      let best = -1, bestScore = 0;
+      for (let i = lo; i <= hi; i++) {
+        if (!isMove(ep[i]) || act(ep[i]) < T.majorAct) continue;
+        let s = 0;
+        for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < n) s += act(ep[j]);
+        if (s > bestScore) { bestScore = s; best = i; }
+      }
+      if (best < 0) {
+        if (b + T.cycle < n && hi === b + T.cycleMax) best = b + T.cycle; // sem movimento claro: assume 90 min
+        else break;
+      }
+      bounds.push(best);
+      b = best;
+    }
+    return bounds;
+  }
+
+  function twitchRate(ep, t) {
+    let c = 0, n = 0;
+    for (let i = Math.max(0, t - 19); i <= t; i++) { n++; if (isTwitch(ep[i])) c++; }
+    return n ? c / n : 0;
+  }
+
+  /* Frequência cardíaca (relógio): N3 = FC baixa e estável (predomínio vagal);
+     REM = FC mais alta e oscilante (instabilidade autonômica). Normalizada pela própria noite. */
+  const median = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  function hrFeatures(ep, onset) {
+    const n = ep.length;
+    if (onset < 0) return null;
+    const hr = ep.map(e => (!e.gap && e.hr > 0) ? e.hr : 0);
+    let tot = 0, ok = 0;
+    for (let t = onset; t < n; t++) if (!ep[t].gap) { tot++; if (hr[t]) ok++; }
+    if (!tot || ok / tot < 0.5) return null;
+    const V = new Array(n).fill(NaN);
+    for (let t = 0; t < n; t++) {
+      const v = []; let sdIn = 0;
+      for (let i = Math.max(0, t - 5); i <= t; i++) if (hr[i]) { v.push(hr[i]); sdIn += ep[i].hrSd || 0; }
+      if (v.length >= 3) {
+        const m = v.reduce((a, x) => a + x, 0) / v.length;
+        V[t] = Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / v.length) + 0.5 * sdIn / v.length;
+      }
+    }
+    const hs = [], vs = [];
+    for (let t = onset; t < n; t++) if (hr[t] && !isMove(ep[t])) { hs.push(hr[t]); if (!isNaN(V[t])) vs.push(V[t]); }
+    if (hs.length < 20) return null;
+    const mH = median(hs), sH = Math.max(2, median(hs.map(x => Math.abs(x - mH))) * 1.4826);
+    const mV = median(vs), sV = Math.max(0.4, median(vs.map(x => Math.abs(x - mV))) * 1.4826);
+    const cl = x => Math.max(-3, Math.min(3, x));
+    return { hr, mH, zH: hr.map(x => x ? cl((x - mH) / sH) : 0), zV: V.map(x => isNaN(x) ? 0 : cl((x - mV) / sV)) };
+  }
+
+  /** Estágios: W acordado · L leve (N1/N2) · D profundo provável (N3) · R REM provável · ? sem dados */
+  function score(ep, opts = {}) {
+    const nap = opts.mode === 'nap';
+    const n = ep.length;
+    const D = dScores(ep);
+    const onset = findOnset(ep, D, nap ? T.onsetNap : T.onsetNight);
+    const S = new Array(n);
+    let run = 0;
+    for (let t = 0; t < n; t++) { run = (ep[t].gap || isMove(ep[t])) ? 0 : run + 1; S[t] = run; }
+    const bounds = onset >= 0 ? cycleBounds(ep, onset) : [];
+    const F = hrFeatures(ep, onset);
+    const still = F ? 8 * EPM : T.deepStill; // com FC dá para decidir um pouco mais cedo
+    const stage = new Array(n);
+    let k = 0;
+    for (let t = 0; t < n; t++) {
+      if (ep[t].gap) { stage[t] = '?'; continue; }
+      if (onset < 0 || t < onset || D[t] >= T.wakeD) { stage[t] = 'W'; continue; }
+      if (S[t] < still) { stage[t] = 'L'; continue; }
+      while (k + 1 < bounds.length && bounds[k + 1] <= t) k++;
+      const b0 = bounds[k], b1 = bounds[k + 1];
+      const len = b1 != null ? (b1 - b0) : Math.max(T.cycle, opts.live ? T.cycle : n - b0);
+      const p = Math.min(1, (t - b0) / len);
+      const ci = Math.min(W3.length - 1, k);
+      const n3 = W3[ci] * g(p, .30, .22);
+      const rem = WR[ci] * g(p, .85, .16) + .5 * twitchRate(ep, t);
+      if (F && F.hr[t]) {
+        // probabilidade a priori (posição no ciclo) × verossimilhança da FC de cada estágio
+        const zh = F.zH[t], zv = F.zV[t];
+        const lk = (mh, mv) => Math.exp(-((zh - mh) ** 2 + (zv - mv) ** 2) / (2 * 1.2 ** 2));
+        const pD = (n3 + .05) * lk(-1.3, -.9), pR = (rem + .05) * lk(1.1, 1.3), pL = .3 * lk(0, -.1);
+        stage[t] = pL >= pD && pL >= pR ? 'L' : (pD >= pR ? 'D' : 'R');
+        continue;
+      }
+      stage[t] = Math.max(n3, rem) < .2 ? 'L' : (n3 >= rem ? 'D' : 'R');
+    }
+    return { D, onset, S, bounds, stage, hasHr: !!F };
+  }
+
+  function summarize(sess, sc) {
+    const ep = sess.epochs, n = ep.length, min = c => c / EPM;
+    const c = { W: 0, L: 0, D: 0, R: 0, '?': 0 };
+    for (let t = Math.max(0, sc.onset); t < n; t++) c[sc.stage[t]]++;
+    const inBed = (sess.end - sess.start) / 60000;
+    const tst = min(c.L + c.D + c.R);
+    const last = sc.bounds.length ? sc.bounds[sc.bounds.length - 1] : -1;
+    let endStage = null;
+    for (let t = n - 1; t >= Math.max(0, n - 3); t--) { if (sc.stage[t] !== '?') { endStage = sc.stage[t]; break; } }
+    // FC mínima: menor média móvel de 10 min durante o sono
+    let hrMin = null;
+    if (sc.hasHr) {
+      for (let t = Math.max(0, sc.onset); t + 20 <= n; t++) {
+        let s = 0, c = 0;
+        for (let i = t; i < t + 20; i++) if (ep[i].hr > 0 && sc.stage[i] !== 'W') { s += ep[i].hr; c++; }
+        if (c >= 15) { const m = s / c; if (hrMin == null || m < hrMin) hrMin = m; }
+      }
+    }
+    return {
+      hrMin,
+      inBed, tst,
+      latency: sc.onset >= 0 ? sc.onset / EPM : null,
+      waso: sc.onset >= 0 ? min(c.W) : 0,
+      eff: inBed > 0 ? Math.min(1, tst / inBed) : 0,
+      W: min(c.W), L: min(c.L), D: min(c.D), R: min(c.R), gap: min(c['?']),
+      cyclesDone: Math.max(0, sc.bounds.length - 1),
+      lastCycleMin: last >= 0 ? (n - last) / EPM : 0,
+      snore: min(ep.filter(e => e.snore).length),
+      moves: ep.filter(isMove).length,
+      endStage
+    };
+  }
+
+  /* ---------- noite de exemplo (determinística) ---------- */
+  function prng(seed) {
+    return () => {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function sampleNight(baseDate = new Date()) {
+    const r = prng(19);
+    const U = (a, b) => a + (b - a) * r();
+    const d = new Date(baseDate); d.setHours(23, 20, 0, 0); d.setDate(d.getDate() - 1);
+    const start = d.getTime();
+    // roteiro "verdadeiro" (para testar o classificador)
+    const plan = [['W', 14]];
+    const cyc = [
+      { n2a: 12, n3: 44, n2b: 22, rem: 10 },
+      { n2a: 14, n3: 30, n2b: 32, rem: 20 },
+      { n2a: 20, n3: 12, n2b: 34, rem: 26, wakeAfter: 3 },
+      { n2a: 26, n3: 4, n2b: 30, rem: 30 },
+      { n2a: 22, n3: 0, n2b: 24, rem: 10 }
+    ];
+    cyc.forEach((c, i) => {
+      plan.push(['N2', c.n2a, i]);
+      if (c.n3) plan.push(['N3', c.n3, i]);
+      plan.push(['N2', c.n2b, i]);
+      plan.push(['REM', c.rem, i]);
+      if (i < cyc.length - 1) plan.push(['MOVE', 0.5, i]);
+      if (c.wakeAfter) plan.push(['W', c.wakeAfter, i]);
+    });
+    const ep = [], truth = [];
+    for (const [st, mins, ci] of plan) {
+      const k = Math.round(mins * EPM);
+      for (let j = 0; j < k; j++) {
+        const e = { a: 0, m: 0, s: 0, snore: false };
+        if (st === 'W') {
+          if (r() < .65) { e.a = U(3, 12); e.m = Math.round(U(3, 9)); } else e.a = U(0, .8);
+          if (r() < .3) e.s = 1;
+        } else if (st === 'MOVE') {
+          e.a = U(15, 28); e.m = Math.round(U(7, 13)); e.s = 1;
+        } else if (st === 'N2') {
+          const x = r();
+          if (x < .035) { e.a = U(2, 5); e.m = 2 + Math.round(r()); } else if (x < .11) e.a = U(.25, 1);
+          if (ci < 2 && r() < .6) e.snore = true;
+        } else if (st === 'N3') {
+          if (r() < .02) e.a = U(.25, .8);
+          if (ci < 2 && r() < .75) e.snore = true;
+        } else if (st === 'REM') {
+          const x = r();
+          if (x < .02) { e.a = U(2, 3.5); e.m = 2; } else if (x < .3) e.a = U(.3, 1.2);
+        }
+        e.a = Math.round(e.a * 10) / 10;
+        ep.push(e);
+        truth.push(st === 'N2' ? 'L' : st === 'N3' ? 'D' : st === 'REM' ? 'R' : 'W');
+      }
+    }
+    // despertar: movimento em sono leve dentro da janela (06:30–07:00)
+    const end = start + ep.length * EPOCH_S * 1000;
+    const wakeBy = new Date(d); wakeBy.setDate(wakeBy.getDate() + 1); wakeBy.setHours(7, 0, 0, 0);
+    ep[ep.length - 1].a = 9.5; ep[ep.length - 1].m = 6;
+    return {
+      id: 'exemplo', example: true, mode: 'night', start, end,
+      wakeBy: wakeBy.getTime(), windowMin: 30,
+      alarm: { at: end, reason: 'move' }, kss: 4, epochs: ep, truth
+    };
+  }
+
+  return { EPOCH_S, EPM, T, act, isMove, isTwitch, score, summarize, sampleNight, findOnset, dScores };
+})();
+
+/* Análise do sono: números por noite, padrão do período e dicas priorizadas com mecanismo e referência. */
+const Analysis = (() => {
+  const REF = {
+    watson: { t: 'Watson et al. Sleep 2015 · consenso AASM/SRS', doi: '10.5665/sleep.4716' },
+    windred: { t: 'Windred et al. Sleep 2024', doi: '10.1093/sleep/zsad253' },
+    qaseem: { t: 'Qaseem et al. Ann Intern Med 2016 · diretriz ACP', doi: '10.7326/M15-2175' },
+    drake: { t: 'Drake et al. J Clin Sleep Med 2013', doi: '10.5664/jcsm.3170' },
+    ebrahim: { t: 'Ebrahim et al. Alcohol Clin Exp Res 2013', doi: '10.1111/acer.12006' },
+    kredlow: { t: 'Kredlow et al. J Behav Med 2015', doi: '10.1007/s10865-015-9617-6' },
+    ravesloot: { t: 'Ravesloot et al. Sleep Breath 2013', doi: '10.1007/s11325-012-0683-5' },
+    liira: { t: 'Liira et al. Cochrane 2014', doi: '10.1002/14651858.CD009776.pub2' },
+    hilditch: { t: 'Hilditch & McHill. Nat Sci Sleep 2019', doi: '10.2147/NSS.S188911' },
+    tassi: { t: 'Tassi & Muzet. Sleep Med Rev 2000', doi: '10.1053/smrv.2000.0098' }
+  };
+  const pad = n => String(n).padStart(2, '0');
+  const dur = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h ${pad(r)} min` : `${r} min`; };
+  const clock = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+  const median = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+  const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+  const sinceSix = ms => { const d = new Date(ms); return ((d.getHours() * 60 + d.getMinutes()) - 18 * 60 + 1440) % 1440; }; // minutos desde 18:00
+
+  function nightStats(sess, sc) {
+    sc = sc || Core.score(sess.epochs, { mode: sess.mode });
+    const s = Core.summarize(sess, sc), onset = sess.start + (s.latency || 0) * 60000, end = sess.end;
+    const wakeAt = sess.alarm && !sess.example ? Math.min(end, sess.alarm.at) : end;
+    return {
+      id: sess.id, start: sess.start, end, onset, wakeAt, mode: sess.mode,
+      tst: s.tst, inBed: s.inBed, latency: s.latency, eff: s.eff, waso: s.waso,
+      W: s.W, L: s.L, D: s.D, R: s.R, gap: s.gap, cycles: s.cyclesDone + (s.lastCycleMin >= 45 ? 1 : 0),
+      snore: s.snore, mic: !(sess.sensors && sess.sensors.mic === false), kss: sess.kss || null,
+      reason: sess.alarm ? sess.alarm.reason : null, endStage: s.endStage,
+      mid: sinceSix((onset + wakeAt) / 2), daySleep: (() => { const h = new Date(onset).getHours(); return h >= 6 && h < 15; })()
+    };
+  }
+
+  /** nights: estatísticas de noites (mais recente primeiro). focus: a noite do relatório, se houver. */
+  function analyze(nights, focus) {
+    const N = nights.filter(n => n.mode === 'night' && n.tst >= 60).slice(0, 14), tips = [];
+    const last7 = N.slice(0, 7), n = last7.length;
+    const avg = k => mean(last7.map(x => x[k]).filter(v => v != null && !isNaN(v)));
+    const P = {
+      n, tst: avg('tst'), R: avg('R'), D: avg('D'), L: avg('L'), latency: median(last7.map(x => x.latency).filter(v => v != null)),
+      eff: avg('eff'), waso: avg('waso'), regularity: n >= 3 ? sd(last7.map(x => x.mid)) : null,
+      kss: avg('kss'), snoreNights: last7.filter(x => x.mic && x.snore >= 20).length, micNights: last7.filter(x => x.mic).length,
+      wake: n ? median(last7.map(x => sinceSix(x.wakeAt))) : null
+    };
+    const wakeClock = P.wake != null ? (() => { const m = (P.wake + 18 * 60) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(Math.round(m % 60)); })() : null;
+    const bedFor = (wakeMin, needMin) => { const m = ((wakeMin + 18 * 60 - needMin) % 1440 + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(Math.round(m % 60) % 60); };
+    const add = (o) => tips.push(o);
+    const enough = n >= 3;
+
+    // 1. duração
+    if (enough && P.tst < 420) {
+      const lat = isNaN(P.latency) ? 15 : Math.min(30, P.latency);
+      add({
+        id: 'curto', prio: P.tst < 360 ? 1 : 2, level: P.tst < 360 ? 'alerta' : 'atencao',
+        title: `Média de ${dur(P.tst)} de sono, abaixo das 7 h recomendadas`,
+        why: 'Abaixo de 7 h por noite, a pressão de sono (adenosina) que sobra de um dia se soma à do seguinte, e atenção, humor e metabolismo pioram de forma dose-dependente. O REM se concentra no último terço da noite: encurtar o fim da noite corta justamente ele.',
+        do: [wakeClock ? `Para acordar às ${wakeClock} com 7 h 30 min de sono, deite por volta de ${bedFor(P.wake, 450 + lat)}.` : 'Some 7 h 30 min de sono ao tempo que você leva para dormir e conte de trás para frente a partir do horário de acordar.',
+             'Antecipe o horário de deitar em 15–30 min por semana, mantendo fixo o de acordar.'],
+        ref: [REF.watson]
+      });
+    }
+    // 2. regularidade
+    if (n >= 4 && P.regularity > 60) {
+      add({
+        id: 'irregular', prio: P.regularity > 90 ? 1 : 2, level: 'atencao',
+        title: `Seus horários variam cerca de ${Math.round(P.regularity)} min de uma noite para outra`,
+        why: 'O relógio central (núcleo supraquiasmático) se acerta pela luz e pela rotina. Mudar o horário todo dia funciona como um jet lag pequeno e repetido. Numa coorte de 60 mil pessoas medidas por acelerômetro, a regularidade previu mortalidade melhor que a duração do sono.',
+        do: ['Fixe o horário de acordar, inclusive nas folgas (variação de até 30–60 min).', 'Pegue luz forte logo ao acordar e reduza a luz nas 2 h antes de deitar.'],
+        ref: [REF.windred]
+      });
+    }
+    // 3. latência longa
+    const latF = focus && focus.latency != null && focus.latency > 45;
+    if ((enough && P.latency > 30) || latF) {
+      add({
+        id: 'latencia', prio: 2, level: 'atencao',
+        title: enough && P.latency > 30 ? `Você leva cerca de ${dur(P.latency)} para pegar no sono` : `Nesta noite você levou ${dur(focus.latency)} para pegar no sono`,
+        why: 'Ficar acordado na cama ensina o cérebro a associar cama com vigília e mantém o sistema de alerta ligado. A terapia cognitivo-comportamental para insônia (TCC-I) é o tratamento de primeira linha justamente por quebrar essa associação. Cafeína ainda ativa 6 h antes de deitar reduziu o sono de forma mensurável.',
+        do: ['Sem sono em uns 20 min, saia da cama, faça algo calmo com pouca luz e volte quando sentir sono.', 'Use a cama só para dormir e mantenha o horário de acordar fixo.', 'Última cafeína pelo menos 6 h antes de deitar.'],
+        ref: [REF.qaseem, REF.drake]
+      });
+    }
+    // 4. fragmentação
+    const wasoF = focus && focus.waso > 45;
+    if ((enough && (P.eff < 0.85 || P.waso > 30)) || wasoF) {
+      add({
+        id: 'fragmentado', prio: 2, level: 'atencao',
+        title: enough && (P.eff < 0.85 || P.waso > 30) ? `Sono interrompido: média de ${dur(P.waso)} acordado depois de dormir` : `Nesta noite você ficou ${dur(focus.waso)} acordado depois de pegar no sono`,
+        why: 'Cada despertar reinicia parte do ciclo e reduz o tempo em N3 e REM. Causas frequentes: cafeína tarde, álcool (consolida a primeira metade da noite e fragmenta a segunda), quarto quente ou barulhento e urinar de madrugada. Exercício regular reduz de forma moderada o tempo acordado durante a noite.',
+        do: ['Corte cafeína 6 h antes e álcool 3–4 h antes de deitar.', 'Quarto fresco, escuro e silencioso; menos líquido nas 2 h finais.', 'Exercício regular, de preferência terminando algumas horas antes de deitar.'],
+        ref: [REF.ebrahim, REF.kredlow]
+      });
+    }
+    // 5. ronco
+    if (P.micNights >= 3 && P.snoreNights >= 3) {
+      const sn = mean(last7.filter(x => x.mic).map(x => x.snore));
+      add({
+        id: 'ronco', prio: sn > 60 ? 1 : 3, level: sn > 60 ? 'alerta' : 'atencao',
+        title: `Ronco em ${P.snoreNights} de ${P.micNights} noites (média de ${dur(sn)})`,
+        why: 'No sono, o tônus dos dilatadores da faringe (como o genioglosso) cai; de barriga para cima, a gravidade leva língua e palato para trás e a via aérea vibra ou colapsa. Álcool reduz ainda mais esse tônus. Em média, 56% das pessoas com apneia obstrutiva têm apneia dependente da posição.',
+        do: ['Durma de lado. Um travesseiro nas costas ajuda a não virar.', 'Evite álcool e sedativos à noite.', 'Pausas na respiração percebidas por alguém, engasgos, sonolência de dia ou pressão alta pedem avaliação de apneia (STOP-Bang e polissonografia).'],
+        ref: [REF.ravesloot]
+      });
+    }
+    // 6. acordar grogue
+    const kssList = last7.filter(x => x.kss);
+    const kHigh = kssList.filter(x => x.kss >= 7).length;
+    const focusLimit = focus && focus.reason === 'limit';
+    if ((kssList.length >= 3 && mean(kssList.map(x => x.kss)) >= 6.5) || (focus && focus.kss >= 7) || focusLimit) {
+      const lim = kssList.filter(x => x.reason === 'limit').map(x => x.kss), mov = kssList.filter(x => x.reason === 'move' || x.reason === 'light').map(x => x.kss);
+      let title = focusLimit ? 'O alarme tocou no horário limite, sem movimento antes' : `Você tem acordado sonolento (escala de sonolência ≥ 7 em ${kHigh} noites)`;
+      if (!focusLimit && focus && focus.kss >= 7) title = `Você acordou bem sonolento (escala de sonolência ${focus.kss}/9)`;
+      const extra = lim.length >= 2 && mov.length >= 2 ? ` Nas suas noites, a média foi ${mean(mov).toFixed(1).replace('.', ',')} acordando pelo movimento e ${mean(lim).toFixed(1).replace('.', ',')} pelo limite.` : '';
+      add({
+        id: 'inercia', prio: focusLimit ? 2 : 3, level: 'atencao', title,
+        why: 'Acordar de N3 produz mais inércia do sono que acordar de N1 ou N2; o REM fica no meio. A inércia piora com dívida de sono e quando você acorda perto do vale da temperatura corporal, de madrugada.' + extra,
+        do: ['Aumente a janela do alarme para 30–45 min: sobe a chance de pegar um movimento de sono leve.', 'Ao acordar, levante, pegue luz forte e, se quiser, tome a cafeína logo cedo.', 'Se continuar grogue mesmo acordando em sono leve, o problema provável é dormir pouco, não a hora do alarme.'],
+        ref: [REF.tassi, REF.hilditch]
+      });
+    }
+    // 7. sono diurno (plantão)
+    const day = N.slice(0, 7).filter(x => x.daySleep && x.tst >= 180);
+    if (day.length) {
+      add({
+        id: 'turno', prio: 2, level: 'atencao',
+        title: day.length === 1 ? 'Uma das suas noites foi dormida de dia' : `${day.length} das suas últimas noites foram dormidas de dia`,
+        why: 'De dia o relógio circadiano trabalha contra o sono: a temperatura e o cortisol sobem e a melatonina fica baixa, então o sono diurno tende a ser mais curto e fragmentado. Em revisão Cochrane, cochilo antes do plantão somado a cafeína reduziu a sonolência no turno; melatonina após o plantão acrescentou cerca de 24 min ao sono diurno, com evidência de baixa qualidade.',
+        do: ['Antes de um plantão noturno, cochile de 20 a 90 min no fim da tarde.', 'Na volta, óculos escuros; em casa, quarto totalmente escuro e ruído branco ou protetor auricular.', 'Mantenha um "sono-âncora": um bloco de umas 4 h no mesmo horário todos os dias, de plantão ou de folga.'],
+        ref: [REF.liira]
+      });
+    }
+    // 8. tudo certo
+    if (enough && !tips.length) {
+      add({
+        id: 'bom', prio: 4, level: 'ok',
+        title: 'Noites dentro do esperado',
+        why: `Média de ${dur(P.tst)} de sono${P.regularity != null ? (P.regularity < 15 ? ', horários quase sem variar' : `, horários variando cerca de ${Math.round(P.regularity)} min`) : ''} e pouco tempo acordado durante a noite.`,
+        do: ['Mantenha o horário de acordar fixo, inclusive nas folgas: é o que mais protege esse padrão.'],
+        ref: [REF.watson, REF.windred]
+      });
+    }
+    tips.sort((a, b) => a.prio - b.prio);
+
+    // fatos da noite em foco
+    const facts = [];
+    if (focus) {
+      const cmp = (v, a, unit) => (n >= 3 && !isNaN(a)) ? ` (sua média: ${unit(a)})` : '';
+      facts.push(`Sono total: ${dur(focus.tst)}${cmp(focus.tst, P.tst, dur)}.`);
+      if (focus.latency != null) facts.push(`Latência: ${dur(focus.latency)}${n >= 3 && !isNaN(P.latency) ? ` (costuma ser ${dur(P.latency)})` : ''}.`);
+      if (focus.R) facts.push(`REM provável: ${dur(focus.R)}${cmp(focus.R, P.R, dur)}; profundo provável: ${dur(focus.D)}${cmp(focus.D, P.D, dur)}.`);
+      if (focus.reason === 'move' || focus.reason === 'light') facts.push('O alarme pegou um movimento dentro da janela, como planejado.');
+    }
+    return { period: P, tips, facts, nights: N.length };
+  }
+
+  return { nightStats, analyze, REF, dur, clock };
+})();
+Core.Analysis = Analysis;
+
+
+
+</script>
+<script>
+(() => {
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, '0');
+const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const num = (x, d = 1) => x.toFixed(d).replace('.', ',');
+const durTxt = min => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h ${pad(m)} min` : `${m} min`; };
+const durShort = min => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h}h${pad(m)}` : `${m} min`; };
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const dateTxt = ms => { const d = new Date(ms); return `${DIAS[d.getDay()]}, ${d.getDate()} ${MESES[d.getMonth()]}`; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ---------------- armazenamento ---------------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const KEY = { settings: 'mare.settings.v1', sessions: 'mare.sessions.v1', active: 'mare.active.v1' };
+const DEFAULTS = { wakeBy: '06:30', windowMin: 30, mic: true, mattress: 'medio', sound: 'epico', napMin: 20, ramp: true, sv: 2, range: 7, metric: 'tst', task: 'none', taskLevel: 'medio', snooze: true };
+const settings = Object.assign({}, DEFAULTS, store.get(KEY.settings, {}));
+if ((settings.sv || 1) < 2) { if (settings.sound === 'amanhecer') settings.sound = 'epico'; settings.sv = 2; }
+const saveSettings = () => store.set(KEY.settings, settings);
+const SENS = { firme: 3.4, medio: 2.8, macio: 2.3 };
+
+const pack = s => {
+  const o = Object.assign({}, s);
+  delete o.truth; delete o._winChecked;
+  o.epochs = s.epochs.map(e => [Math.round((e.a || 0) * 10) / 10, e.m | 0, e.s | 0, e.snore ? 1 : 0, e.gap ? 1 : 0, e.hr | 0, Math.round((e.hrSd || 0) * 10)]);
+  return o;
+};
+const unpack = p => Object.assign({}, p, { epochs: p.epochs.map(x => ({ a: x[0], m: x[1], s: x[2], snore: !!x[3], gap: !!x[4], hr: x[5] || 0, hrSd: (x[6] || 0) / 10 })) });
+const loadSessions = () => store.get(KEY.sessions, []).map(unpack);
+function saveSession(sess) {
+  const list = store.get(KEY.sessions, []);
+  const i = list.findIndex(x => x.id === sess.id), p = pack(sess);
+  if (i >= 0) list[i] = p; else list.unshift(p);
+  list.sort((a, b) => b.start - a.start);
+  while (list.length > 60) list.pop();
+  while (!store.set(KEY.sessions, list) && list.length > 3) list.pop();
+}
+const deleteSession = id => store.set(KEY.sessions, store.get(KEY.sessions, []).filter(x => x.id !== id));
+
+/* ---------------- áudio do alarme ---------------- */
+/* Todos os sons são sintetizados aqui (nada de arquivo de terceiros), passam por um compressor
+   e são normalizados para o pico máximo: soam o mais alto possível no volume de mídia do celular. */
+const PENTA = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+const ARP = [0, 2, 4, 5, 7, 5, 4, 2, 1, 3, 5, 6, 8, 6, 5, 3];
+const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+function scheduleNote(ctx, dest, kind, i, t) {
+  const voice = (f, peak, dec, type) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dec + 0.05);
+  };
+  if (kind === 'sinos') {
+    const f = i % 2 ? 587.33 : 392.0;
+    [[1, 1, 3.2], [2.01, .5, 2.2], [2.76, .35, 1.6], [4.07, .2, 1.1], [5.4, .12, .7]].forEach(([r, gn, d]) => voice(f * r, .2 * gn, d));
+  } else {
+    const f = PENTA[ARP[i % 16]] * 2; // uma oitava acima: alto-falante de celular reproduz melhor
+    [[1, 1, 'triangle'], [2, .3, 'sine'], [3, .12, 'sine']].forEach(([r, gn, ty]) => voice(f * r, .22 * gn, 1.2, ty));
+  }
+}
+
+/* ---- Épico: abertura de rock original (guitarra distorcida, bateria, melodia de metais) ---- */
+const EPIC = {
+  bpm: 152, bars: 8,
+  chords: [52, 48, 50, 47, 52, 48, 50, 47], // Mi m · Dó · Ré · Si  (raízes MIDI)
+  lead: [[0, 1, 71], [1, 1, 76], [2, 1, 79], [3, 1, 78], [4, 2, 76], [6, 1, 79], [7, 1, 81],
+         [8, 1.5, 78], [9.5, .5, 76], [10, 1, 74], [11, 1, 78], [12, 2, 75], [14, 2, 71],
+         [16, 1, 79], [17, 1, 83], [18, 1, 81], [19, 1, 79], [20, 1.5, 81], [21.5, .5, 79], [22, 2, 76],
+         [24, 1, 78], [25, 1, 81], [26, 1, 86], [27, 1, 84], [28, 2, 83], [30, 1, 75], [31, 1, 78]]
+};
+function noiseBuffer(ctx) {
+  const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * .5), ctx.sampleRate), d = b.getChannelData(0);
+  let x = 12345;
+  for (let i = 0; i < d.length; i++) { x = (x * 16807) % 2147483647; d[i] = x / 1073741823.5 - 1; }
+  return b;
+}
+function scheduleEpic(ctx, out) {
+  const beat = 60 / EPIC.bpm, bar = beat * 4, nb = noiseBuffer(ctx);
+  const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(7 * x) / Math.tanh(7); }
+  const shaper = ctx.createWaveShaper(); shaper.curve = curve;
+  const glp = ctx.createBiquadFilter(); glp.type = 'lowpass'; glp.frequency.value = 3400; glp.Q.value = .8;
+  const ghp = ctx.createBiquadFilter(); ghp.type = 'highpass'; ghp.frequency.value = 120;
+  const gG = ctx.createGain(); gG.gain.value = .30;
+  shaper.connect(glp); glp.connect(ghp); ghp.connect(gG); gG.connect(out);
+  const llp = ctx.createBiquadFilter(); llp.type = 'lowpass'; llp.frequency.value = 4800;
+  const lG = ctx.createGain(); lG.gain.value = .5;
+  llp.connect(lG); lG.connect(out);
+  const dG = ctx.createGain(); dG.gain.value = .55; dG.connect(out);
+  const env = (g, t, a, peak, end) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, end); };
+  const hit = (t, type, f, q, peak, dec) => {
+    const src = ctx.createBufferSource(); src.buffer = nb;
+    const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    const g = ctx.createGain(); env(g, t, .002, peak, t + dec);
+    src.connect(fl); fl.connect(g); g.connect(dG); src.start(t); src.stop(t + dec + .02);
+  };
+  for (let b = 0; b < EPIC.bars; b++) {
+    const root = EPIC.chords[b];
+    for (let e = 0; e < 8; e++) {
+      const t = b * bar + e * beat / 2, len = beat / 2 * .9, acc = e % 2 ? .7 : 1;
+      [root, root + 7, root + 12].forEach(n => { // power chord em colcheias
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sawtooth'; o.frequency.value = midi(n); o.detune.value = (n % 3 - 1) * 6;
+        env(g, t, .004, .33 * acc, t + len);
+        o.connect(g); g.connect(shaper); o.start(t); o.stop(t + len + .02);
+      });
+      hit(t, 'highpass', 7500, .7, .22, .045); // chimbal
+      if (e === 0 || e === 3 || e === 4) { // bumbo
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(48, t + .12);
+        env(g, t, .002, 1, t + .28); o.connect(g); g.connect(dG); o.start(t); o.stop(t + .3);
+        hit(t, 'bandpass', 3500, 1, .25, .012);
+      }
+      if (e === 2 || e === 6) { // caixa
+        hit(t, 'bandpass', 1900, .8, .9, .18);
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = 190;
+        env(g, t, .002, .5, t + .1); o.connect(g); g.connect(dG); o.start(t); o.stop(t + .12);
+      }
+    }
+    if (b === 3 || b === 7) hit(b * bar + 3.5 * beat, 'highpass', 5000, .5, .55, .6); // prato de virada
+  }
+  for (const [st, ln, n] of EPIC.lead) { // melodia: quadrada + oitava em serra, com vibrato
+    const t = st * beat, end = t + ln * beat * .94, f = midi(n);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(.42, t + .02);
+    g.gain.setValueAtTime(.36, Math.max(t + .03, end - .07)); g.gain.exponentialRampToValueAtTime(0.0001, end);
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.6; lg.gain.value = f * .005;
+    lfo.connect(lg);
+    [['square', 1, .6], ['sawtooth', 2, .22]].forEach(([ty, r, gn]) => {
+      const o = ctx.createOscillator(), og = ctx.createGain(); o.type = ty; o.frequency.value = f * r; og.gain.value = gn;
+      lg.connect(o.frequency); o.connect(og); og.connect(g); o.start(t); o.stop(end + .02);
+    });
+    lfo.start(t + .12); lfo.stop(end + .02);
+    g.connect(llp);
+  }
+  return EPIC.bars * bar;
+}
+
+function wavBlob(data, sr) {
+  const n = data.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, data[i])); v.setInt16(44 + i * 2, s * 0x7fff, true); }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+const renderCtx = ctx => new Promise(res => { ctx.oncomplete = e => res(e.renderedBuffer); const p = ctx.startRendering(); if (p && p.then) p.then(res); });
+const SR = 22050, RAMP_S = 20, RAMP_FROM = 0.3;
+/** Renderiza um ciclo do som, sem emenda (a cauda volta para o início), comprimido e no volume máximo. */
+async function renderLoop(kind) {
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const loopS = kind === 'epico' ? EPIC.bars * 4 * 60 / EPIC.bpm : 9.6, tail = 1.6;
+  const ctx = new Off(1, Math.round(SR * (loopS + tail)), SR);
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -22; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = .003; comp.release.value = .12;
+  comp.connect(ctx.destination);
+  if (kind === 'epico') scheduleEpic(ctx, comp);
+  else { const step = kind === 'sinos' ? 2.4 : 0.6; let i = 0; for (let t = 0; t < loopS - 1e-6; t += step) scheduleNote(ctx, comp, kind, i++, t); }
+  const all = (await renderCtx(ctx)).getChannelData(0), n = Math.round(SR * loopS), d = all.slice(0, n);
+  for (let k = n; k < all.length; k++) d[k - n] += all[k];
+  let pk = 0; for (let k = 0; k < n; k++) pk = Math.max(pk, Math.abs(d[k]));
+  const gain = pk > 0 ? 0.97 / pk : 1;
+  for (let k = 0; k < n; k++) d[k] *= gain;
+  return d;
+}
+function rampCopy(loop) { // 20 s subindo de 30% a 100%
+  const n = SR * RAMP_S, out = new Float32Array(n);
+  for (let k = 0; k < n; k++) out[k] = loop[k % loop.length] * (RAMP_FROM * Math.pow(1 / RAMP_FROM, Math.min(1, k / (n * .95))));
+  return out;
+}
+
+/* ---- música escolhida pelo usuário (fica só neste aparelho) ---- */
+const Files = {
+  db: null, mem: {},
+  open() {
+    if (!this.db) this.db = new Promise((res, rej) => {
+      const r = indexedDB.open('mare', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('files');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return this.db;
+  },
+  async put(k, v) {
+    this.mem[k] = v;
+    try {
+      const db = await this.open();
+      await new Promise((res, rej) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
+      return true;
+    } catch (e) { return false; }
+  },
+  async get(k) {
+    if (this.mem[k]) return this.mem[k];
+    try {
+      const db = await this.open();
+      const v = await new Promise(res => { const r = db.transaction('files').objectStore('files').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); });
+      if (v) this.mem[k] = v;
+      return v;
+    } catch (e) { return null; }
+  }
+};
+
+const AudioOut = {
+  ctx: null, a: null, b: null, urls: {}, silent: null, playing: false, timer: null, master: null, src: null, volT: null, prevT: null, customUrl: null, lvl: 1, rampV: null,
+  level(f) { // baixa o alarme enquanto a tarefa é feita
+    this.lvl = f;
+    [this.a, this.b].forEach(el => { if (el) { try { el.volume = Math.max(0, Math.min(1, (el === this.b && this.rampV != null ? this.rampV : 1) * f)); } catch (e) {} } });
+    if (this.master && this.ctx) { try { const g = this.master.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(f, t, .05); } catch (e) {} }
+  },
+  unlock() { // chamado de forma síncrona dentro do toque
+    try { if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC(); } this.ctx.resume(); } catch (e) {}
+    if (!this.silent) this.silent = URL.createObjectURL(wavBlob(new Float32Array(2205), 22050));
+    ['a', 'b'].forEach(k => {
+      if (!this[k]) { const el = new Audio(); el.setAttribute('playsinline', ''); el.preload = 'auto'; this[k] = el; }
+      const el = this[k]; el.src = this.silent; el.muted = true;
+      const p = el.play(); if (p && p.then) p.then(() => { if (el.src === this.silent) el.pause(); el.muted = false; }).catch(() => { el.muted = false; });
+    });
+  },
+  async prepare(kind) {
+    if (kind === 'custom') return null;
+    if (this.urls[kind]) return this.urls[kind];
+    const data = await renderLoop(kind);
+    this.urls[kind] = { data, loop: URL.createObjectURL(wavBlob(data, SR)), rise: URL.createObjectURL(wavBlob(rampCopy(data), SR)) };
+    return this.urls[kind];
+  },
+  async playCustom(full) {
+    const f = await Files.get('alarm'); if (!f || !f.blob || !this.b) return false;
+    if (this.customUrl) URL.revokeObjectURL(this.customUrl);
+    this.customUrl = URL.createObjectURL(f.blob);
+    const b = this.b, ramp = settings.ramp && !full;
+    this.rampV = ramp ? RAMP_FROM : 1;
+    b.onended = null; b.muted = false; b.src = this.customUrl; b.loop = true; b.volume = this.rampV * this.lvl;
+    try { await b.play(); } catch (e) { return false; }
+    clearInterval(this.volT);
+    if (ramp) {
+      const t0 = Date.now();
+      this.volT = setInterval(() => { const p = Math.min(1, (Date.now() - t0) / (RAMP_S * 1000)); this.rampV = RAMP_FROM + (1 - RAMP_FROM) * p; try { b.volume = this.rampV * this.lvl; } catch (e) {} if (p >= 1) clearInterval(this.volT); }, 250);
+    }
+    return true;
+  },
+  async play(kind) {
+    this.playing = true; this.lvl = 1; this.rampV = null;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    if (kind === 'custom') { if (await this.playCustom()) return; kind = 'epico'; }
+    let u = null; try { u = await this.prepare(kind); } catch (e) {}
+    if (u && this.a && this.playing) {
+      const a = this.a, b = this.b;
+      const loopNow = () => { b.onended = null; b.muted = false; b.volume = this.lvl; b.src = u.loop; b.loop = true; return b.play(); };
+      try {
+        if (settings.ramp) {
+          a.loop = false; a.muted = false; a.volume = this.lvl; a.src = u.rise;
+          a.onended = () => { if (this.playing) loopNow().catch(() => this.bufferPlay(kind)); };
+          await a.play();
+        } else await loopNow();
+        return;
+      } catch (e) {}
+    }
+    if (this.playing) this.bufferPlay(kind);
+  },
+  bufferPlay(kind, seconds) { // plano B: toca o mesmo som pelo AudioContext
+    const L = this.urls[kind], ctx = this.ctx;
+    if (!ctx) return;
+    if (!L) return this.synth(kind === 'sinos' ? 'sinos' : 'amanhecer', seconds);
+    try { ctx.resume(); } catch (e) {}
+    const buf = ctx.createBuffer(1, L.data.length, SR); buf.copyToChannel(L.data, 0);
+    const src = ctx.createBufferSource(), g = ctx.createGain(), t0 = ctx.currentTime;
+    src.buffer = buf; src.loop = true;
+    if (settings.ramp && !seconds) { g.gain.setValueAtTime(RAMP_FROM, t0); g.gain.exponentialRampToValueAtTime(1, t0 + RAMP_S); } else g.gain.value = 1;
+    src.connect(g); g.connect(ctx.destination); src.start();
+    if (seconds) src.stop(t0 + seconds);
+    this.src = src; this.master = g;
+  },
+  synth(kind, seconds) {
+    const ctx = this.ctx; if (!ctx) return;
+    try { ctx.resume(); } catch (e) {}
+    const m = ctx.createGain(), t0 = ctx.currentTime;
+    if (seconds) m.gain.value = 1; else { m.gain.setValueAtTime(.3, t0); m.gain.linearRampToValueAtTime(1, t0 + RAMP_S); }
+    m.connect(ctx.destination); this.master = m;
+    let t = t0 + .08, i = 0; const step = kind === 'sinos' ? 2.4 : 0.6, end = seconds ? t0 + seconds : Infinity;
+    const sched = () => { while (t < ctx.currentTime + 2.5 && t < end) { scheduleNote(ctx, m, kind, i++, t); t += step; } };
+    sched(); clearInterval(this.timer); this.timer = setInterval(sched, 800);
+    if (seconds) setTimeout(() => { clearInterval(this.timer); }, seconds * 1000);
+  },
+  async preview(kind) {
+    this.stop(); this.unlock();
+    clearTimeout(this.prevT);
+    this.prevT = setTimeout(() => this.stop(), 8000);
+    if (kind === 'custom') { if (!(await this.playCustom(true))) { clearTimeout(this.prevT); toast('Escolha uma música primeiro.'); } return; }
+    let u = null; try { u = await this.prepare(kind); } catch (e) {}
+    if (!u) return this.synth(kind === 'sinos' ? 'sinos' : 'amanhecer', 6);
+    const b = this.b; b.onended = null; b.muted = false; b.volume = 1; b.loop = true; b.src = u.loop;
+    b.play().catch(() => this.bufferPlay(kind, 8));
+  },
+  stop() {
+    this.playing = false; this.lvl = 1; this.rampV = null;
+    clearInterval(this.volT); this.volT = null;
+    [this.a, this.b].forEach(el => { if (el) { el.onended = null; el.pause(); } });
+    clearInterval(this.timer); this.timer = null;
+    if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; }
+    if (this.master) { try { this.master.disconnect(); } catch (e) {} this.master = null; }
+  }
+};
+const Vib = {
+  t: null,
+  start() { if (!navigator.vibrate) return; const go = () => navigator.vibrate([500, 250, 500]); go(); this.t = setInterval(go, 2600); },
+  stop() { clearInterval(this.t); this.t = null; if (navigator.vibrate) navigator.vibrate(0); }
+};
+
+/* ---------------- sensores ---------------- */
+const Motion = {
+  on: false, ema: null, lastT: 0, peak: 0, sq: 0, n: 0, hist: [], floor: 0.03, recent: 0, events: 0,
+  handle(e) {
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x == null) return;
+    const t = e.timeStamp || performance.now(), v = [a.x, a.y, a.z];
+    if (!this.ema) { this.ema = v.slice(); this.lastT = t; return; }
+    const dt = Math.min(0.2, Math.max(0.005, (t - this.lastT) / 1000)); this.lastT = t;
+    const al = 1 - Math.exp(-dt / 0.6);
+    let s = 0;
+    for (let i = 0; i < 3; i++) { const hp = v[i] - this.ema[i]; this.ema[i] += al * hp; s += hp * hp; }
+    const mag = Math.sqrt(s);
+    if (mag > this.peak) this.peak = mag;
+    if (mag > this.recent) this.recent = mag;
+    this.sq += mag * mag; this.n++; this.events++;
+  },
+  request() {
+    if (typeof DeviceMotionEvent === 'undefined') return Promise.resolve('unsupported');
+    if (typeof DeviceMotionEvent.requestPermission === 'function')
+      return DeviceMotionEvent.requestPermission().then(r => r === 'granted' ? 'granted' : 'denied').catch(() => 'denied');
+    return Promise.resolve('granted');
+  },
+  start() { if (this.on) return; this.on = true; this.ema = null; this.h = this.handle.bind(this); window.addEventListener('devicemotion', this.h); },
+  stop() { if (!this.on) return; this.on = false; window.removeEventListener('devicemotion', this.h); },
+  thr(mul) { return Math.max(0.012, this.floor * mul); },
+  flush(mul) { // resumo de 1 segundo
+    const n = this.n, rms = n ? Math.sqrt(this.sq / n) : 0, peak = this.peak;
+    this.peak = 0; this.sq = 0; this.n = 0;
+    if (n) {
+      this.hist.push(rms); if (this.hist.length > 600) this.hist.shift();
+      if (this.hist.length >= 20) { const s = this.hist.slice().sort((x, y) => x - y); this.floor = s[Math.floor(s.length * 0.3)]; }
+    }
+    const thr = this.thr(mul);
+    let I = n ? (peak - thr) / thr : 0;
+    I = I < 0.15 ? 0 : Math.min(10, I);
+    return { n, I, mv: I >= 0.6 };
+  },
+  peek() { const r = this.recent; this.recent = 0; return r; }
+};
+const Sound = {
+  on: false, stream: null, an: null, buf: null, base: -60, above: false, evStart: 0, events: [], timer: null, db: -90,
+  async start(ctx) {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(this.stream);
+    this.an = ctx.createAnalyser(); this.an.fftSize = 2048; src.connect(this.an);
+    this.buf = new Float32Array(this.an.fftSize);
+    this.on = true; this.base = -60; this.events = [];
+    this.timer = setInterval(() => this.tick(), 100);
+  },
+  tick() {
+    this.an.getFloatTimeDomainData(this.buf);
+    let s = 0; for (let i = 0; i < this.buf.length; i++) s += this.buf[i] * this.buf[i];
+    const db = 10 * Math.log10(s / this.buf.length + 1e-12); this.db = db;
+    this.base += (db - this.base) * (db < this.base ? 0.3 : 0.003);
+    const now = Date.now(), up = db > this.base + 12;
+    if (up && !this.above) { this.above = true; this.evStart = now; }
+    else if (!up && this.above) { this.above = false; const d = now - this.evStart; if (d >= 150 && d <= 4000) this.events.push({ t: this.evStart, d }); }
+    while (this.events.length && this.events[0].t < now - 120000) this.events.shift();
+  },
+  stop() {
+    clearInterval(this.timer); this.timer = null;
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null; this.on = false;
+  },
+  epoch(t0, t1) { // sons isolados × ronco (rítmico)
+    const win = this.events.filter(e => e.t >= t1 - 60000 && e.t < t1);
+    let periodic = false;
+    if (win.length >= 5) {
+      const iv = []; for (let i = 1; i < win.length; i++) iv.push((win[i].t - win[i - 1].t) / 1000);
+      const mean = iv.reduce((a, b) => a + b, 0) / iv.length;
+      const sd = Math.sqrt(iv.reduce((a, b) => a + (b - mean) ** 2, 0) / iv.length);
+      periodic = mean >= 2 && mean <= 7 && sd / mean < 0.35;
+    }
+    const inEp = this.events.filter(e => e.t >= t0 && e.t < t1).length;
+    return { s: periodic ? 0 : Math.min(inEp, 6), snore: periodic };
+  }
+};
+const Wake = {
+  lock: null,
+  async on() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); } } catch (e) { this.lock = null; } },
+  off() { try { if (this.lock) this.lock.release(); } catch (e) {} this.lock = null; }
+};
+
+/* ---------------- rastreamento ---------------- */
+const Tracker = {
+  sess: null, secs: [], pending: [], timer: null, next: 0, score: null, motionOK: true,
+  begin(sess) {
+    this.sess = sess; this.secs = []; this.pending = []; this.score = null;
+    this.next = sess.start + 30000;
+    clearInterval(this.timer); this.timer = setInterval(() => this.tick(), 1000);
+  },
+  tick() {
+    const now = Date.now(), s = this.sess; if (!s) return;
+    const sec = Motion.on ? Motion.flush(SENS[s.mattress] || SENS.medio) : { n: 0, I: 0, mv: false };
+    sec.t = now; this.secs.push(sec); if (this.secs.length > 900) this.secs.shift();
+    this.pending.push(sec);
+    while (now >= this.next) {
+      const t1 = this.next, t0 = t1 - 30000;
+      const got = this.pending.filter(x => x.t > t0 && x.t <= t1);
+      this.pending = this.pending.filter(x => x.t > t1);
+      let e;
+      if (got.length < 10) e = { a: 0, m: 0, s: 0, snore: false, gap: true };
+      else {
+        const snd = Sound.on ? Sound.epoch(t0, t1) : { s: 0, snore: false };
+        e = { a: Math.round(got.reduce((a, x) => a + x.I, 0) * 10) / 10, m: got.filter(x => x.mv).length, s: snd.s, snore: snd.snore };
+      }
+      s.epochs.push(e);
+      this.next += 30000;
+      this.score = Core.score(s.epochs, { mode: s.mode, live: true });
+      store.set(KEY.active, pack(s));
+    }
+    this.motionOK = !Motion.on ? false : this.secs.slice(-6).some(x => x.n > 0);
+    Alarm.check(now);
+    UI.sleepTick(now);
+  },
+  end() { clearInterval(this.timer); this.timer = null; Motion.stop(); Sound.stop(); Wake.off(); }
+};
+
+/* ---------------- alarme ---------------- */
+const REASON = {
+  move: 'Movimento dentro da janela: sinal de sono leve ou de virada de ciclo.',
+  light: 'Você já estava em sono leve quando a janela abriu.',
+  limit: 'Horário limite. Não houve movimento na janela, então você pode ter acordado de sono profundo ou REM.',
+  nap: 'Fim do cochilo, contado a partir de quando você pegou no sono.',
+  cap: 'Teto do cochilo: não detectei início de sono a tempo.',
+  snooze: 'Fim da soneca.',
+  manual: 'Encerrado por você.',
+  interrupted: 'O app foi fechado antes do despertar.'
+};
+const Alarm = {
+  ringing: false,
+  check(now) {
+    const s = Tracker.sess; if (!s || this.ringing) return;
+    if (s.snoozeUntil) { if (now >= s.snoozeUntil) { s.snoozeUntil = null; this.fire('snooze'); } return; }
+    if (s.alarm) return;
+    const recent = Tracker.secs.filter(x => x.t > now - 20000);
+    const moving = recent.filter(x => x.mv).length >= 2 || recent.reduce((a, x) => a + x.I, 0) >= 2.5;
+    const slept = Tracker.score && Tracker.score.onset >= 0; // movimento só vale depois de você ter dormido
+    if (s.mode === 'night') {
+      if (now >= s.wakeBy) return this.fire('limit');
+      if (slept && now >= s.wakeBy - s.windowMin * 60000) {
+        if (moving) return this.fire('move');
+        if (!s._winChecked) { s._winChecked = true; if (s.epochs.slice(-4).some(Core.isMove)) return this.fire('light'); }
+      }
+    } else {
+      const sc = Tracker.score;
+      if (!s.onsetAt && sc && sc.onset >= 0) s.onsetAt = s.start + sc.onset * 30000;
+      const dur = s.napMin * 60000;
+      if (s.onsetAt) {
+        const target = s.onsetAt + dur;
+        if (now >= target) return this.fire('nap');
+        if (s.napMin >= 90 && now >= target - 15 * 60000 && moving) return this.fire('move');
+      }
+      if (now >= s.start + dur + 25 * 60000) return this.fire('cap');
+    }
+  },
+  fire(reason) {
+    if (Task.active && !Task.preview) { // a soneca acabou no meio da tarefa: volta a tocar, baixo
+      this.ringing = true; Sound.stop(); AudioOut.play(Tracker.sess ? Tracker.sess.sound : settings.sound); Task.duck(); return;
+    }
+    const s = Tracker.sess; if (!s) return;
+    this.ringing = true;
+    if (!s.alarm) s.alarm = { at: Date.now(), reason, stage: Tracker.score ? Tracker.score.stage[Tracker.score.stage.length - 1] : null };
+    s.lastReason = reason;
+    Sound.stop(); // libera o microfone antes de tocar (no iPhone o áudio sai baixo com o mic aberto)
+    AudioOut.play(s.sound); Vib.start();
+    UI.showAlarm(reason);
+  },
+  silence() { this.ringing = false; AudioOut.stop(); Vib.stop(); }
+};
+
+async function startSession(mode) {
+  AudioOut.unlock();                 // precisa ser síncrono, dentro do toque
+  const permP = Motion.request();    // idem (iPhone)
+  try { const fs = document.documentElement.requestFullscreen; if (fs) fs.call(document.documentElement).catch(() => {}); } catch (e) {}
+  const perm = await permP;
+  let mic = false;
+  if (settings.mic && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try { await Sound.start(AudioOut.ctx); mic = true; } catch (e) { mic = false; }
+  }
+  if (perm === 'granted') Motion.start();
+  if (perm !== 'granted' && !mic) {
+    toast('Sem acesso ao acelerômetro nem ao microfone. Libere os dois nas permissões do navegador e tente de novo.');
+    exitFs(); return;
+  }
+  const now = Date.now();
+  let sound = settings.sound;
+  if (sound === 'custom' && !(await Files.get('alarm'))) { sound = 'epico'; toast('Não achei a música escolhida neste aparelho. Vou usar o som Épico.'); }
+  const s = { id: 's' + now, mode, start: now, epochs: [], sound, mattress: settings.mattress, sensors: { motion: perm === 'granted', mic } };
+  if (mode === 'night') { s.wakeBy = nextAt(settings.wakeBy); s.windowMin = settings.windowMin; }
+  else s.napMin = settings.napMin;
+  Alarm.ringing = false;
+  Tracker.begin(s);
+  Wake.on();
+  AudioOut.prepare(sound).catch(() => {});
+  UI.showSleep(s);
+  setTimeout(() => { if (Motion.on && Motion.events === 0) toast('O acelerômetro não está enviando dados neste aparelho. O sono será estimado só pelo som.'); }, 4000);
+}
+function finish(endReason) {
+  Task.reset();
+  const s = Tracker.sess; if (!s) return;
+  Alarm.silence(); Tracker.end(); exitFs();
+  const now = Date.now();
+  if (!s.alarm) s.alarm = { at: now, reason: endReason || 'manual' };
+  // sem soneca, descarta o que veio depois do alarme (é você acordando, não dormindo)
+  if (!s.snoozes && s.alarm.reason !== 'manual') s.epochs = s.epochs.slice(0, Math.floor((s.alarm.at - s.start) / 30000));
+  s.end = s.start + Math.max(1, s.epochs.length) * 30000;
+  Tracker.sess = null;
+  saveSession(s); store.del(KEY.active);
+  UI.hide('#sleep'); UI.hide('#alarm');
+  UI.showKSS(s);
+}
+function exitFs() { try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) {} }
+function nextAt(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number), d = new Date();
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now() + 10 * 60000) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+/* ---------------- gráficos ---------------- */
+const ROW = { W: 0, R: 1, L: 2, D: 3 };
+const STAGE_NAME = { W: 'Acordado', R: 'REM provável', L: 'Leve (N1–N2)', D: 'Profundo provável (N3)' };
+const STAGE_SHORT = { W: 'Acordado', R: 'REM', L: 'Leve', D: 'Profundo' };
+const STAGE_AT = { W: 'acordado', R: 'em REM provável', L: 'em sono leve', D: 'em sono profundo provável' };
+const STACK = ['D', 'L', 'R', 'W']; // de baixo para cima
+function rrect(c, x, y, w, h, r) {
+  c.beginPath();
+  if (c.roundRect) c.roundRect(x, y, w, h, Array.isArray(r) ? r : Math.min(r, w / 2, h / 2)); else c.rect(x, y, w, h);
+}
+function screenPal() {
+  return {
+    W: css('--st-w'), R: css('--st-r'), L: css('--st-l'), D: css('--st-d'), gap: css('--st-gap'),
+    ink: css('--ink'), muted: css('--muted'), faint: css('--faint'), line: css('--line'), surface: css('--panel'),
+    ember: css('--ember'), emberSoft: 'rgba(255,157,92,.12)', body: css('--f-body'), mono: css('--f-mono'), display: css('--f-display')
+  };
+}
+const PRINT = { // paleta validada para fundo branco
+  W: '#eda100', R: '#6250d6', L: '#1baf7a', D: '#2a78d6', gap: '#ecebe6',
+  ink: '#15171f', muted: '#575a66', faint: '#9b9da8', line: '#e2e0da', surface: '#ffffff',
+  ember: '#c75a22', emberSoft: 'rgba(199,90,34,.10)',
+  body: '"Atkinson Hyperlegible", Arial, sans-serif', mono: '"IBM Plex Mono", "Courier New", monospace', display: '"Bricolage Grotesque", Arial, sans-serif'
+};
+function fitCanvas(cv) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return null;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  return { c, W, H };
+}
+
+function paintHypno(c, X, Y, W, H, sess, sc, mini, P, k = 1) {
+  const ep = sess.epochs, n = ep.length; if (!n) return;
+  const L = mini ? 0 : 66 * k, R = mini ? 0 : 4 * k, top = mini ? 2 : 6 * k, axis = mini ? 0 : 20 * k;
+  const actH = mini ? 0 : (sc.hasHr ? 40 : 30) * k, gap = mini ? 0 : 10 * k;
+  const plotH = H - top - axis - actH - gap, rowH = plotH / 4;
+  const x = i => X + L + (W - L - R) * i / n, yR = r => Y + top + rowH * r;
+  const col = { W: P.W, R: P.R, L: P.L, D: P.D, '?': P.gap };
+  if (!mini) {
+    c.font = `${12 * k}px ${P.body}`; c.textBaseline = 'middle';
+    ['Acordado', 'REM', 'Leve', 'Profundo'].forEach((t, r) => {
+      const y = Math.round(yR(r) + rowH / 2) + .5;
+      c.fillStyle = P.muted; c.fillText(t, X, y);
+      c.strokeStyle = P.line; c.lineWidth = 1; c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + W - R, y); c.stroke();
+    });
+    if (sess.mode === 'night' && sess.wakeBy) {
+      const i0 = (sess.wakeBy - sess.windowMin * 60000 - sess.start) / 30000, i1 = (sess.wakeBy - sess.start) / 30000;
+      const xa = x(Math.max(0, i0)), xb = x(Math.min(n, i1));
+      if (xb > xa) { c.fillStyle = P.emberSoft; c.fillRect(xa, Y + top, xb - xa, plotH); }
+    }
+  }
+  c.strokeStyle = P.faint; c.lineWidth = k; c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const s = sc.stage[i]; if (s === '?') continue;
+    const y = yR(ROW[s]) + rowH / 2;
+    if (i === 0 || sc.stage[i - 1] === '?') c.moveTo(x(i), y); else c.lineTo(x(i), y);
+    c.lineTo(x(i + 1), y);
+  }
+  c.stroke();
+  for (let i = 0; i < n;) {
+    const s = sc.stage[i]; let j = i; while (j < n && sc.stage[j] === s) j++;
+    const w = Math.max(1.5 * k, x(j) - x(i));
+    if (s === '?') { c.fillStyle = col['?']; c.fillRect(x(i), Y + top, w, plotH); }
+    else { c.fillStyle = col[s]; rrect(c, x(i), yR(ROW[s]) + rowH * .18, w, rowH * .64, (mini ? 1 : 3) * k); c.fill(); }
+    i = j;
+  }
+  if (mini) return;
+  const ay = Y + top + plotH + gap;
+  let mx = 8; for (const e of ep) mx = Math.max(mx, Core.act(e));
+  c.fillStyle = P.faint;
+  for (let q = 0; q < n; q++) {
+    const a = Core.act(ep[q]); if (a <= .2) continue;
+    const h = Math.max(1, actH * Math.sqrt(a / mx));
+    c.fillRect(x(q), ay + actH - h, Math.max(1, x(q + 1) - x(q) - .3), h);
+  }
+  const t0 = sess.start, t1 = sess.start + n * 30000, span = t1 - t0;
+  const stepMin = span > 5 * 3600000 ? 60 : span > 2 * 3600000 ? 30 : span > 40 * 60000 ? 10 : 5;
+  const d = new Date(t0); d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / stepMin) * stepMin);
+  c.font = `${11 * k}px ${P.mono}`; c.textBaseline = 'alphabetic'; c.fillStyle = P.muted;
+  let lastX = -1e9;
+  for (let h = d.getTime(); h <= t1; h += stepMin * 60000) {
+    const xi = x((h - t0) / 30000);
+    c.fillRect(Math.round(xi), Y + top + plotH, k, 4 * k);
+    const lx = Math.min(X + W - R - 34 * k, Math.max(X + L, xi - 17 * k));
+    if (lx - lastX > 40 * k) { c.fillText(hm(h), lx, Y + H - 3 * k); lastX = lx; }
+  }
+  const mark = sess.example ? n : (sess.alarm ? Math.min(n, (sess.alarm.at - sess.start) / 30000) : null);
+  if (mark != null) { const xi = x(mark) - (mark >= n ? k : 0); c.strokeStyle = P.ember; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(xi, Y + top); c.lineTo(xi, Y + top + plotH); c.stroke(); }
+}
+function drawHypno(cv, sess, sc, mini) { const f = fitCanvas(cv); if (f) paintHypno(f.c, 0, 0, f.W, f.H, sess, sc, mini, screenPal()); }
+
+const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const nightDay = ms => ms - 6 * 3600000;
+const dayLabel = ms => { const d = new Date(nightDay(ms)); return [WD[d.getDay()], String(d.getDate())]; };
+function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+
+/** Barras empilhadas por noite (horas). nights: cronológico. Retorna as faixas de toque. */
+function paintStack(c, X, Y, W, H, nights, P, opt = {}) {
+  const k = opt.k || 1, L = 40 * k, B = 34 * k, T = 14 * k, R = 6 * k, n = nights.length;
+  const plotW = W - L - R, plotH = H - T - B;
+  const tot = nights.map(x => x.D + x.L + x.R + x.W);
+  const maxH = Math.max(9, Math.ceil(Math.max(...tot, 0) / 60 / 2) * 2);
+  const yv = min => Y + T + plotH - min / 60 / maxH * plotH;
+  c.font = `${11 * k}px ${P.mono}`; c.textBaseline = 'middle'; c.textAlign = 'right';
+  const yMeta = yv(420);
+  for (let h = 0; h <= maxH; h += 2) {
+    const y = Math.round(yv(h * 60)) + .5;
+    c.strokeStyle = P.line; c.lineWidth = 1; c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + W - R, y); c.stroke();
+    if (Math.abs(y - yMeta) >= 12 * k) { c.fillStyle = P.muted; c.fillText(`${h} h`, X + L - 8 * k, y); }
+  }
+  c.fillStyle = P.ink; c.font = `600 ${11 * k}px ${P.mono}`; c.fillText('7 h', X + L - 8 * k, yMeta);
+  c.textAlign = 'left';
+  const slot = plotW / Math.max(n, 1), bw = Math.max(5 * k, Math.min(30 * k, slot * .62)), hits = [];
+  if (opt.sel != null && nights[opt.sel]) { c.fillStyle = P.emberSoft; c.fillRect(X + L + slot * opt.sel, Y + T, slot, plotH); }
+  nights.forEach((nt, i) => {
+    const cx = X + L + slot * (i + .5), x0 = cx - bw / 2;
+    let base = 0;
+    const segs = STACK.map(s => [s, nt[s] || 0]).filter(z => z[1] > 0);
+    segs.forEach(([s, v], q) => {
+      const y1 = yv(base), y0 = yv(base + v), top = q === segs.length - 1, h = Math.max(0, y1 - y0 - 2 * k);
+      if (h > 0) { c.fillStyle = P[s]; rrect(c, x0, y0 + 2 * k, bw, h, top ? [4 * k, 4 * k, 0, 0] : 0); c.fill(); }
+      base += v;
+    });
+    hits.push({ i, x0: X + L + slot * i, x1: X + L + slot * (i + 1) });
+  });
+  // meta de 7 h
+  const ym = Math.round(yv(420)) + .5;
+  c.strokeStyle = P.ink; c.globalAlpha = .55; c.lineWidth = 1.2 * k; c.setLineDash([5 * k, 4 * k]);
+  c.beginPath(); c.moveTo(X + L, ym); c.lineTo(X + W - R, ym); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  // datas
+  const every = n > 21 ? 5 : n > 10 ? 2 : 1;
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  nights.forEach((nt, i) => {
+    if ((n - 1 - i) % every) return;
+    const [w, d] = dayLabel(nt.start), cx = X + L + slot * (i + .5);
+    c.fillStyle = P.muted; c.font = `${10 * k}px ${P.mono}`; c.fillText(w, cx, Y + H - 17 * k);
+    c.fillStyle = P.ink; c.font = `${12 * k}px ${P.mono}`; c.fillText(d, cx, Y + H - 3 * k);
+  });
+  c.textAlign = 'left';
+  return hits;
+}
+
+const METRICS = {
+  tst: { label: 'Sono total', get: n => n.tst, color: 'ember', hours: true, ref: [420, 'meta 7 h'] },
+  R: { label: 'REM', get: n => n.R, color: 'R' },
+  D: { label: 'Profundo', get: n => n.D, color: 'D' },
+  latency: { label: 'Latência', get: n => n.latency, color: 'ember', ref: [30, '30 min'] },
+  waso: { label: 'Acordado', get: n => n.waso, color: 'W' },
+  eff: { label: 'Eficiência', get: n => n.eff * 100, color: 'ember', pct: true, ref: [85, '85%'] },
+  kss: { label: 'Sonolência', get: n => n.kss, color: 'ember', kss: true }
+};
+const metricFmt = (m, v) => v == null || isNaN(v) ? '—' : m.pct ? `${Math.round(v)}%` : m.kss ? `${num(v)}/9` : durShort(v);
+/** Linha de uma métrica por noite, com média e rótulo do último valor. */
+function paintLine(c, X, Y, W, H, nights, key, P, opt = {}) {
+  const m = METRICS[key], k = opt.k || 1, L = 46 * k, B = 34 * k, T = 16 * k, R = 14 * k, n = nights.length;
+  const plotW = W - L - R, plotH = H - T - B, vals = nights.map(x => { const v = m.get(x); return v == null || isNaN(v) ? null : v; });
+  const got = vals.filter(v => v != null);
+  let lo, hi, step;
+  if (m.kss) { lo = 1; hi = 9; step = 2; }
+  else if (m.pct) { lo = Math.min(70, Math.floor(Math.min(...got, 100) / 5) * 5); hi = 100; step = niceStep(hi - lo, 4); }
+  else {
+    const mn = Math.min(...got, m.ref ? m.ref[0] : Infinity), mx = Math.max(...got, m.ref ? m.ref[0] : 0, 10);
+    const span = Math.max(mx - mn, mx * .3, 10);
+    step = m.hours ? (span > 300 ? 120 : 60) : niceStep(span, 4);
+    lo = Math.max(0, Math.floor((mn - step * .5) / step) * step); hi = Math.ceil((mx + step * .3) / step) * step;
+    while ((hi - lo) / step < 3) { if (lo >= step) lo -= step; else hi += step; }
+  }
+  const yv = v => Y + T + plotH - (v - lo) / (hi - lo) * plotH;
+  const slot = plotW / Math.max(n, 1), xv = i => X + L + slot * (i + .5);
+  c.font = `${11 * k}px ${P.mono}`; c.textBaseline = 'middle'; c.textAlign = 'right';
+  const tick = v => m.pct ? `${v}%` : m.kss ? `${v}` : m.hours ? `${v / 60} h` : `${v}`;
+  const hasRef = m.ref && m.ref[0] >= lo && m.ref[0] <= hi, yRef = hasRef ? yv(m.ref[0]) : null;
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    const y = Math.round(yv(v)) + .5;
+    c.strokeStyle = P.line; c.lineWidth = 1; c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + W - R, y); c.stroke();
+    if (!hasRef || Math.abs(y - yRef) >= 12 * k) { c.fillStyle = P.muted; c.font = `${11 * k}px ${P.mono}`; c.fillText(tick(v), X + L - 8 * k, y); }
+  }
+  if (hasRef) { c.fillStyle = P.ink; c.font = `600 ${11 * k}px ${P.mono}`; c.fillText(tick(m.ref[0]), X + L - 8 * k, yRef); }
+  if (!m.pct && !m.kss && !m.hours) { c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('min', X, Y); }
+  c.textAlign = 'left';
+  if (opt.sel != null && nights[opt.sel]) { c.fillStyle = P.emberSoft; c.fillRect(X + L + slot * opt.sel, Y + T, slot, plotH); }
+  if (m.ref && m.ref[0] > lo && m.ref[0] < hi) {
+    const y = Math.round(yv(m.ref[0])) + .5;
+    c.strokeStyle = P.ink; c.globalAlpha = .45; c.lineWidth = k; c.setLineDash([5 * k, 4 * k]);
+    c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + W - R, y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  }
+  const col = P[m.color] || P.ember;
+  c.strokeStyle = col; c.lineWidth = 2 * k; c.lineJoin = 'round'; c.beginPath();
+  let pen = false;
+  vals.forEach((v, i) => { if (v == null) { pen = false; return; } const x = xv(i), y = yv(v); if (pen) c.lineTo(x, y); else { c.moveTo(x, y); pen = true; } });
+  c.stroke();
+  vals.forEach((v, i) => {
+    if (v == null) return;
+    c.beginPath(); c.arc(xv(i), yv(v), 4 * k, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+    c.lineWidth = 2 * k; c.strokeStyle = P.surface; c.stroke();
+  });
+  const li = vals.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
+  if (li != null && li >= 0) {
+    c.font = `600 ${12 * k}px ${P.body}`; c.fillStyle = P.ink; c.textBaseline = 'bottom';
+    const t = metricFmt(m, vals[li]), tw = c.measureText(t).width;
+    c.fillText(t, Math.min(X + W - tw, Math.max(X + L, xv(li) - tw / 2)), yv(vals[li]) - 8 * k);
+  }
+  const every = n > 21 ? 5 : n > 10 ? 2 : 1;
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  nights.forEach((nt, i) => {
+    if ((n - 1 - i) % every) return;
+    const [w, d] = dayLabel(nt.start);
+    c.fillStyle = P.muted; c.font = `${10 * k}px ${P.mono}`; c.fillText(w, xv(i), Y + H - 17 * k);
+    c.fillStyle = P.ink; c.font = `${12 * k}px ${P.mono}`; c.fillText(d, xv(i), Y + H - 3 * k);
+  });
+  c.textAlign = 'left';
+  return nights.map((nt, i) => ({ i, x0: X + L + slot * i, x1: X + L + slot * (i + 1) }));
+}
+
+/* ---------------- PDF (sem biblioteca: páginas desenhadas em canvas, embutidas como JPEG) ---------------- */
+function pdfFromJpegs(pages) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (id, body) => { offs[id] = len; put(`${id} 0 obj\n`); body(); put('\nendobj\n'); };
+  const n = pages.length, total = 3 + n * 3;
+  put('%PDF-1.4\n'); put(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, () => put('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => put(`<< /Type /Pages /Count ${n} /Kids [${pages.map((_, i) => `${4 + i * 3} 0 R`).join(' ')}] >>`));
+  obj(3, () => put('<< /Title (Mare - relatorio de sono) /Producer (Mare) >>'));
+  pages.forEach((pg, i) => {
+    const pid = 4 + i * 3, cid = pid + 1, iid = pid + 2, cs = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+    obj(pid, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));
+    obj(cid, () => { put(`<< /Length ${cs.length} >>\nstream\n`); put(cs); put('\nendstream'); });
+    obj(iid, () => { put(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`); put(pg.bytes); put('\nendstream'); });
+  });
+  const xref = len;
+  let x = `xref\n0 ${total + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= total; id++) x += String(offs[id]).padStart(10, '0') + ' 00000 n \n';
+  put(x); put(`trailer\n<< /Size ${total + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+class Doc {
+  constructor(subtitle) { this.W = 1240; this.H = 1754; this.M = 92; this.k = 2; this.pages = []; this.sub = subtitle; this.page(); }
+  get cw() { return this.W - 2 * this.M; }
+  page() {
+    const cv = document.createElement('canvas'); cv.width = this.W; cv.height = this.H;
+    const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, this.W, this.H);
+    this.cv = cv; this.c = c; this.pages.push(cv); this.y = this.M;
+    c.fillStyle = PRINT.ember; c.font = `600 22px ${PRINT.display}`; c.textBaseline = 'alphabetic'; c.fillText('Maré', this.M, this.y + 16);
+    c.fillStyle = PRINT.muted; c.font = `18px ${PRINT.body}`; c.fillText(this.sub, this.M + 74, this.y + 16);
+    c.fillStyle = PRINT.line; c.fillRect(this.M, this.y + 34, this.cw, 2);
+    this.y += 70;
+  }
+  need(h) { if (this.y + h > this.H - this.M - 46) this.page(); }
+  lines(t, font, maxW) {
+    const c = this.c; c.font = font; const out = [];
+    for (const para of String(t).split('\n')) {
+      let line = '';
+      for (const w of para.split(' ')) { const tryL = line ? line + ' ' + w : w; if (c.measureText(tryL).width > maxW && line) { out.push(line); line = w; } else line = tryL; }
+      out.push(line);
+    }
+    return out;
+  }
+  text(t, o = {}) {
+    const size = o.size || 20, lh = o.lh || Math.round(size * 1.42), font = `${o.weight || 400} ${size}px ${o.font || PRINT.body}`, x = this.M + (o.indent || 0);
+    const ls = this.lines(t, font, o.maxW || this.cw - (o.indent || 0));
+    ls.forEach(l => { this.need(lh); this.c.font = font; this.c.fillStyle = o.color || PRINT.ink; this.c.textBaseline = 'alphabetic'; this.c.fillText(l, x, this.y + size); this.y += lh; });
+    this.y += o.after != null ? o.after : 0;
+  }
+  eyebrow(t) { this.text(t.toUpperCase(), { size: 16, font: PRINT.mono, color: PRINT.muted, after: 6 }); }
+  gap(h) { this.y += h; }
+  stats(items, cols = 3) {
+    const c = this.c, gw = this.cw / cols, rh = 92, rows = Math.ceil(items.length / cols);
+    this.need(rows * rh + 4);
+    c.fillStyle = PRINT.line; c.fillRect(this.M, this.y, this.cw, rows * rh + 2);
+    items.forEach(([lab, val], i) => {
+      const x = this.M + (i % cols) * gw, y = this.y + Math.floor(i / cols) * rh;
+      c.fillStyle = '#faf9f6'; c.fillRect(x + 1, y + 1, gw - 2, rh - 2);
+      c.fillStyle = PRINT.muted; c.font = `15px ${PRINT.mono}`; c.fillText(lab.toUpperCase(), x + 18, y + 32);
+      c.fillStyle = PRINT.ink; c.font = `500 30px ${PRINT.display}`; c.fillText(val, x + 18, y + 72);
+    });
+    this.y += rows * rh + 24;
+  }
+  chart(h, fn) { this.need(h); fn(this.c, this.M, this.y, this.cw, h); this.y += h + 18; }
+  legend(keys) {
+    this.need(34); let x = this.M; const c = this.c;
+    keys.forEach(([col, label]) => {
+      c.fillStyle = col; rrect(c, x, this.y + 7, 18, 18, 4); c.fill();
+      c.fillStyle = PRINT.ink; c.font = `17px ${PRINT.body}`; c.fillText(label, x + 26, this.y + 22);
+      x += 26 + c.measureText(label).width + 30;
+    });
+    this.y += 40;
+  }
+  table(head, rows, widths, opt = {}) {
+    const c = this.c, rh = opt.rh || 40, xs = []; let acc = this.M;
+    widths.forEach(w => { xs.push(acc); acc += w * this.cw; });
+    const drawHead = () => {
+      c.fillStyle = PRINT.muted; c.font = `14px ${PRINT.mono}`;
+      head.forEach((h, i) => c.fillText(h.toUpperCase(), xs[i] + 6, this.y + 24));
+      c.fillStyle = PRINT.ink; c.fillRect(this.M, this.y + rh - 2, this.cw, 2); this.y += rh;
+    };
+    this.need(rh * 2); drawHead();
+    rows.forEach(r => {
+      if (this.y + rh > this.H - this.M - 46) { this.page(); drawHead(); }
+      r.forEach((v, i) => {
+        if (v && typeof v === 'object') { c.fillStyle = v.color; rrect(c, xs[i] + 6, this.y + 11, 18, 18, 4); c.fill(); c.fillStyle = PRINT.ink; c.font = `18px ${PRINT.body}`; c.fillText(v.text, xs[i] + 34, this.y + 27); }
+        else { c.fillStyle = PRINT.ink; c.font = `18px ${i ? PRINT.mono : PRINT.body}`; c.fillText(String(v), xs[i] + 6, this.y + 27); }
+      });
+      c.fillStyle = PRINT.line; c.fillRect(this.M, this.y + rh - 1, this.cw, 1); this.y += rh;
+    });
+    this.y += 18;
+  }
+  tips(list) {
+    list.forEach(t => {
+      this.need(120);
+      const tag = t.level === 'alerta' ? 'Prioridade' : t.level === 'ok' ? 'Em dia' : 'Atenção';
+      const col = t.level === 'alerta' ? '#c43c32' : t.level === 'ok' ? '#0f8a2c' : '#a86a00';
+      const c = this.c; c.font = `600 15px ${PRINT.mono}`; const tw = c.measureText(tag.toUpperCase()).width + 20;
+      c.strokeStyle = col; c.lineWidth = 2; rrect(c, this.M, this.y + 2, tw, 28, 14); c.stroke();
+      c.fillStyle = col; c.fillText(tag.toUpperCase(), this.M + 10, this.y + 21); this.y += 40;
+      this.text(t.title, { size: 23, weight: 700, after: 4 });
+      this.text(t.why, { size: 18, color: PRINT.muted, after: 6 });
+      t.do.forEach(d => this.text('•  ' + d, { size: 18, indent: 8, after: 2 }));
+      this.text('Fonte: ' + t.ref.map(r => `${r.t} · doi.org/${r.doi}`).join(' | '), { size: 14, color: PRINT.faint, after: 22 });
+    });
+  }
+  async blob() {
+    const n = this.pages.length, stamp = new Date();
+    this.pages.forEach((cv, i) => {
+      const c = cv.getContext('2d'), y = this.H - this.M + 10;
+      c.fillStyle = PRINT.line; c.fillRect(this.M, y - 30, this.cw, 1);
+      c.fillStyle = PRINT.faint; c.font = `14px ${PRINT.body}`; c.textBaseline = 'alphabetic';
+      c.fillText(`Estimativa por movimento e som do celular; não substitui polissonografia. Gerado em ${stamp.toLocaleDateString('pt-BR')} ${hm(stamp.getTime())}.`, this.M, y);
+      const pg = `${i + 1}/${n}`; c.fillText(pg, this.W - this.M - c.measureText(pg).width, y);
+    });
+    const jp = [];
+    for (const cv of this.pages) {
+      const b = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9));
+      jp.push({ w: cv.width, h: cv.height, bytes: new Uint8Array(await b.arrayBuffer()) });
+    }
+    return pdfFromJpegs(jp);
+  }
+}
+async function fontsReady() {
+  try { await Promise.all(['16px "Atkinson Hyperlegible"', '700 16px "Atkinson Hyperlegible"', '16px "Bricolage Grotesque"', '16px "IBM Plex Mono"'].map(f => document.fonts.load(f))); await document.fonts.ready; } catch (e) {}
+}
+async function deliver(blob, name, share) {
+  const file = new File([blob], name, { type: 'application/pdf' });
+  if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`PDF salvo: ${name}`);
+}
+
+/* ---------------- interface ---------------- */
+let toastT = null;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5200); }
+
+const UI = {
+  show(sel) { $(sel).hidden = false; document.body.style.overflow = 'hidden'; },
+  hide(sel) { $(sel).hidden = true; if ($$('.overlay').every(o => o.hidden)) document.body.style.overflow = ''; },
+  awakeT: null,
+  showSleep(s) {
+    $('#slMode').textContent = s.mode === 'night' ? 'Noite' : `Cochilo · ${s.napMin} min`;
+    $('#slSensors').textContent = [s.sensors.motion ? 'acelerômetro' : null, s.sensors.mic ? 'microfone' : null].filter(Boolean).join(' + ');
+    this.show('#sleep'); this.wake();
+    this.sleepTick(Date.now());
+  },
+  wake() { const el = $('#sleep'); el.classList.add('awake'); clearTimeout(this.awakeT); this.awakeT = setTimeout(() => el.classList.remove('awake'), 8000); },
+  sleepTick(now) {
+    const s = Tracker.sess; if (!s || $('#sleep').hidden) return;
+    $('#slClock').textContent = hm(now);
+    let line;
+    if (s.mode === 'night') {
+      const ws = s.wakeBy - s.windowMin * 60000;
+      line = now < ws ? `Janela ${hm(ws)}–${hm(s.wakeBy)}. Até lá, só observo.` : `Janela aberta até ${hm(s.wakeBy)}. Espero o próximo movimento.`;
+    } else if (!s.onsetAt) {
+      line = `Esperando você pegar no sono · deitado há ${durTxt((now - s.start) / 60000)}. Fique parado.`;
+    } else {
+      line = `Dormindo há ${durTxt((now - s.onsetAt) / 60000)} · acordo às ${hm(s.onsetAt + s.napMin * 60000)}.`;
+    }
+    $('#slLine').textContent = line;
+    if (now % 5000 < 1000 || !$('#slStatus').textContent) {
+      const sc = Tracker.score, st = sc && sc.stage.length ? sc.stage[sc.stage.length - 1] : null;
+      const moves10 = s.epochs.slice(-20).filter(Core.isMove).length;
+      const parts = [st ? `agora: ${STAGE_NAME[st].toLowerCase()}` : 'calibrando', `${moves10} movimento${moves10 === 1 ? '' : 's'} em 10 min`];
+      if (s.sensors.motion && !Tracker.motionOK) parts.push('<span class="warn">acelerômetro sem sinal</span>');
+      if (!Wake.lock && 'wakeLock' in navigator) parts.push('<span class="warn">tela pode apagar</span>');
+      if (!('wakeLock' in navigator)) parts.push('<span class="warn">desligue o bloqueio automático da tela</span>');
+      $('#slStatus').innerHTML = parts.join(' · ');
+    }
+  },
+  showAlarm(reason) {
+    const s = Tracker.sess;
+    $('#alClock').textContent = hm(Date.now());
+    let txt = REASON[reason] || '';
+    if (s && s.mode === 'night' && (reason === 'move' || reason === 'light')) txt += ` ${durTxt((s.wakeBy - Date.now()) / 60000)} antes do limite.`;
+    $('#alReason').textContent = txt;
+    $('#alEyebrow').textContent = reason === 'nap' || reason === 'cap' ? 'Fim do cochilo' : 'Bom dia';
+    $('#alarm .al-center').hidden = false; $('#alarm .al-actions').hidden = false; $('#alTask').hidden = true;
+    $('#alSnooze').hidden = settings.snooze === false;
+    $('#alStop').textContent = Task.required() ? `Acordei · ${TASKS[settings.task].label.toLowerCase()}` : 'Acordei';
+    const sun = $('#alarm .sun'); sun.style.animation = 'none'; void sun.offsetWidth; sun.style.animation = '';
+    this.show('#alarm');
+  },
+  showKSS(s) {
+    const labels = ['Extremamente alerta', 'Muito alerta', 'Alerta', 'Razoavelmente alerta', 'Nem alerta nem sonolento', 'Alguns sinais de sono', 'Sonolento, sem esforço para ficar acordado', 'Sonolento, algum esforço para ficar acordado', 'Muito sonolento, lutando contra o sono'];
+    $('#kssList').innerHTML = labels.map((l, i) => `<button data-v="${i + 1}"><b>${i + 1}</b><span>${l}</span></button>`).join('');
+    $$('#kssList button').forEach(b => b.onclick = () => { s.kss = +b.dataset.v; saveSession(s); this.hide('#kss'); this.showReport(s); refresh(); });
+    $('#kssSkip').onclick = () => { this.hide('#kss'); this.showReport(s); refresh(); };
+    this.show('#kss');
+  },
+  showReport(s) {
+    const sc = scoreSession(s), sum = Core.summarize(s, sc);
+    const tot = Math.max(1, sum.W + sum.L + sum.D + sum.R);
+    const title = s.mode === 'night'
+      ? `Noite de ${dateTxt(nightDay(s.start))}`
+      : `Cochilo de ${dateTxt(s.start)}, ${hm(s.start)}`;
+    const wakeStage = sum.endStage ? STAGE_AT[sum.endStage] : null;
+    const alarmAt = s.alarm ? s.alarm.at : s.end;
+    let wakeLine = `${hm(alarmAt)} · ${REASON[s.alarm ? s.alarm.reason : 'manual'] || ''}`;
+    if (s.mode === 'night' && s.wakeBy && s.alarm && (s.alarm.reason === 'move' || s.alarm.reason === 'light')) wakeLine += ` ${durTxt((s.wakeBy - s.alarm.at) / 60000)} antes do limite.`;
+    const kssTxt = s.kss ? `Sonolência ao acordar (KSS): <b>${s.kss}</b>/9` : 'Sonolência ao acordar não registrada.';
+    const sixth = `<div><dt>Ronco</dt><dd>${s.sensors && s.sensors.mic === false ? '—' : durShort(sum.snore)}</dd></div>`;
+    const legend = ['W', 'R', 'L', 'D'].map(k => `<span><i style="background:var(--st-${k.toLowerCase()})"></i>${STAGE_NAME[k]}<em>${durShort(sum[k])} · ${Math.round(sum[k] / tot * 100)}%</em></span>`).join('');
+    const stack = STACK.filter(k => sum[k] > 0).map(k => `<i style="flex:${sum[k]};background:var(--st-${k.toLowerCase()})"></i>`).join('');
+    const cyc = sum.cyclesDone + (sum.lastCycleMin >= 45 ? 1 : 0);
+    $('#reportIn').innerHTML = `
+      <div class="rp-head"><button class="btn-ghost" id="rpBack">← Voltar</button>${s.example ? '<span class="tag ex">Exemplo</span>' : ''}</div>
+      <p class="eyebrow">${title}</p>
+      <p class="big">${durTxt(sum.tst)} de sono<small>Na cama ${hm(s.start)}–${hm(s.end)} · ${durTxt(sum.inBed)}</small></p>
+      <dl class="stats">
+        <div><dt>Latência</dt><dd>${sum.latency == null ? '—' : durShort(sum.latency)}</dd></div>
+        <div><dt>Eficiência</dt><dd>${Math.round(sum.eff * 100)}%</dd></div>
+        <div><dt>Ciclos</dt><dd>${s.mode === 'night' ? '≈ ' + cyc : '—'}</dd></div>
+        <div><dt>Acordado*</dt><dd>${durShort(sum.waso)}</dd></div>
+        ${sixth}
+        <div><dt>Movimentos</dt><dd>${sum.moves}</dd></div>
+      </dl>
+      <canvas class="hypno" id="rpHypno" aria-label="Hipnograma estimado da sessão"></canvas>
+      <div class="stack">${stack}</div>
+      <div class="legend">${legend}</div>
+      ${reportAnalysis(s)}
+      <div class="wake-box">
+        <p class="eyebrow">Despertar</p>
+        <p>${wakeLine}</p>
+        <p class="dim">${wakeStage ? `Logo antes do despertar: ${wakeStage}.` : ''} ${kssTxt}</p>
+      </div>
+      ${sum.gap > 1 ? `<p class="note" style="color:var(--danger)">${durTxt(sum.gap)} sem dados: a tela apagou ou o app saiu da frente.</p>` : ''}
+      <p class="note">*Acordado depois de pegar no sono. Estágios estimados por movimento e som. O celular separa bem dormindo × acordado; profundo e REM são inferidos pelo padrão de ciclo e não substituem polissonografia.</p>
+      <div class="actions">
+        <button class="btn-ghost" id="rpPdf">Baixar PDF</button>${canShareFiles() ? '<button class="btn-ghost" id="rpShare">Compartilhar</button>' : ''}
+        ${s.example ? '' : '<button class="btn-ghost" id="rpCsv">Exportar CSV</button><button class="btn-ghost" id="rpDel" style="color:var(--danger)">Apagar</button>'}
+      </div>`;
+    this.show('#report');
+    $('#report').scrollTop = 0;
+    requestAnimationFrame(() => drawHypno($('#rpHypno'), s, sc, false));
+    $('#rpBack').onclick = () => this.hide('#report');
+    const csv = $('#rpCsv'); if (csv) csv.onclick = () => exportCSV(s, sc);
+    $('#rpPdf').onclick = e => busy(e.currentTarget, () => nightPdf(s, false));
+    const sh = $('#rpShare'); if (sh) sh.onclick = e => busy(e.currentTarget, () => nightPdf(s, true));
+    const del = $('#rpDel');
+    if (del) {
+      let armed = false, t = null;
+      del.onclick = () => {
+        if (!armed) { armed = true; del.textContent = 'Toque de novo para apagar'; t = setTimeout(() => { armed = false; del.textContent = 'Apagar'; }, 3500); return; }
+        clearTimeout(t); deleteSession(s.id); this.hide('#report'); refresh(); toast('Sessão apagada.');
+      };
+    }
+    UI.current = { s, sc };
+  }
+};
+function exportCSV(s, sc) {
+  const rows = [['inicio_epoca', 'atividade', 'seg_movimento', 'sons_isolados', 'ronco', 'estagio_estimado']];
+  s.epochs.forEach((e, i) => rows.push([new Date(s.start + i * 30000).toISOString(), e.a, e.m, e.s, e.snore ? 1 : 0, sc.stage[i]]));
+  const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `mare-${new Date(s.start).toISOString().slice(0, 10)}-${s.mode}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function scoreSession(s) { return Core.score(s.epochs, { mode: s.mode }); }
+
+/* ---------------- telas da página ---------------- */
+const SAMPLE = Core.sampleNight(new Date());
+function nightCard(s) {
+  const sc = scoreSession(s), sum = Core.summarize(s, sc);
+  const b = document.createElement('button');
+  b.className = 'card night-card';
+  b.innerHTML = `
+    <div class="night-meta"><span><b>${s.mode === 'night' ? dateTxt(nightDay(s.start)) : 'Cochilo · ' + dateTxt(s.start)}</b> <span class="dim">${hm(s.start)}–${hm(s.end)}</span></span>${s.example ? '<span class="tag ex">Exemplo</span>' : `<span class="tag">${s.mode === 'night' ? 'noite' : s.napMin + ' min'}</span>`}</div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="night-meta dim"><span>${durTxt(sum.tst)} de sono${!sum.endStage ? '' : sum.endStage === 'W' ? ' · já acordado no fim' : ' · acordou ' + STAGE_AT[sum.endStage]}</span><span>${s.kss ? 'KSS ' + s.kss : ''}</span></div>`;
+  b.onclick = () => UI.showReport(s);
+  requestAnimationFrame(() => drawHypno($('canvas', b), s, sc, true));
+  return b;
+}
+function typicalLatency() {
+  try { const l = realNights().slice(0, 7).map(n => n.latency).filter(v => v != null).sort((a, b) => a - b); if (l.length >= 3) return Math.min(45, Math.max(5, Math.round(l[l.length >> 1]))); } catch (e) {}
+  return 15;
+}
+function bedPlan(wakeBy, now = Date.now()) {
+  const lat = typicalLatency(), bed5 = wakeBy - (450 + lat) * 60000, bed6 = wakeBy - (540 + lat) * 60000;
+  if (now < bed5 - 5 * 60000) {
+    return `Para dormir 7 h 30 min (5 ciclos), deite por volta de <b>${hm(bed5)}</b>${now < bed6 - 5 * 60000 ? `; para 9 h (6 ciclos), ${hm(bed6)}` : ''}. Já conto ${lat} min para você pegar no sono.`;
+  }
+  const sleepMin = (wakeBy - now) / 60000 - lat;
+  return sleepMin > 30 ? `Deitando agora, dá cerca de <b>${durTxt(sleepMin)}</b> de sono (≈ ${num(sleepMin / 90)} ciclos), contando ${lat} min para pegar no sono.` : '';
+}
+function renderNight() {
+  const wb = nextAt(settings.wakeBy), now = Date.now(), ws = Math.max(now, wb - settings.windowMin * 60000);
+  $('#wakeTxt').textContent = settings.wakeBy;
+  $('#wakeBtn').setAttribute('aria-label', `Acordar até ${settings.wakeBy}. Toque para alterar.`);
+  $('#nightLine').innerHTML = `Vou te acordar entre <b>${hm(ws)}</b> e <b>${hm(wb)}</b>, no primeiro movimento de sono leve. Sem movimento, toco às ${hm(wb)}.`;
+  $('#bedLine').innerHTML = bedPlan(wb, now);
+}
+function renderNap() {
+  const now = Date.now(), m = settings.napMin;
+  $('#napLine').innerHTML = `Se você pegar no sono em uns 5 min, acordo por volta de <b>${hm(now + (5 + m) * 60000)}</b>. No máximo às ${hm(now + (m + 25) * 60000)}.`;
+}
+/* ---------------- evolução e análise ---------------- */
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } };
+const localDate = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+async function busy(btn, fn) {
+  if (btn.disabled) return;
+  const t = btn.textContent; btn.disabled = true; btn.textContent = 'Gerando…';
+  try { await fn(); } catch (e) { toast('Não consegui gerar o PDF neste navegador.'); } finally { btn.disabled = false; btn.textContent = t; }
+}
+const statCache = new Map();
+function statsOf(s) {
+  const key = `${s.id}:${s.end}:${s.kss || 0}:${s.epochs.length}`;
+  let v = statCache.get(key);
+  if (!v) { v = Core.Analysis.nightStats(s, scoreSession(s)); v.sess = s; v.example = !!s.example; statCache.set(key, v); }
+  return v;
+}
+const realNights = () => loadSessions().filter(s => s.mode === 'night').map(statsOf).filter(n => n.tst >= 60);
+let EXAMPLE_NIGHTS = null;
+function exampleNights() { // marcadas como exemplo; nunca apresentadas como dados seus
+  if (EXAMPLE_NIGHTS) return EXAMPLE_NIGHTS;
+  const T = [392, 445, 368, 421, 456, 402, 430], W = [12, 6, 18, 8, 5, 14, 9], LAT = [18, 12, 26, 15, 9, 22, 14], K = [5, 3, 6, 4, 3, 5, 4], OFF = [35, -10, 70, 0, -20, 45, 5];
+  const base = new Date(); base.setHours(23, 0, 0, 0);
+  EXAMPLE_NIGHTS = T.map((t, i) => {
+    const start = base.getTime() - (7 - i) * 86400000 + OFF[i] * 60000, D = Math.round(t * .21), R = Math.round(t * .22);
+    const end = start + (t + W[i] + LAT[i]) * 60000, onset = start + LAT[i] * 60000, md = new Date((onset + end) / 2);
+    return {
+      id: 'ex' + i, example: true, mode: 'night', start, end, onset, wakeAt: end, tst: t, inBed: t + W[i] + LAT[i], latency: LAT[i], waso: W[i],
+      W: W[i], D, R, L: t - D - R, eff: t / (t + W[i] + LAT[i]), kss: K[i], snore: 0, mic: true, reason: i % 3 ? 'move' : 'limit', cycles: 4, gap: 0,
+      mid: ((md.getHours() * 60 + md.getMinutes()) - 1080 + 1440) % 1440, daySleep: false
+    };
+  }).reverse();
+  return EXAMPLE_NIGHTS;
+}
+function trendData() {
+  const real = realNights(), ex = real.length < 2, all = ex ? exampleNights() : real;
+  return { all, ex, list: all.slice(0, settings.range || 7).reverse() };
+}
+const TR = { list: [], ex: false, sel: null, hitsS: [], hitsL: [] };
+function drawTrend() {
+  const P = screenPal();
+  const fs = fitCanvas($('#stackCv')); if (fs) TR.hitsS = paintStack(fs.c, 0, 0, fs.W, fs.H, TR.list, P, { sel: TR.sel });
+  const fl = fitCanvas($('#lineCv')); if (fl) TR.hitsL = paintLine(fl.c, 0, 0, fl.W, fl.H, TR.list, settings.metric, P, { sel: TR.sel });
+}
+function renderTrend() {
+  const d = trendData(); TR.list = d.list; TR.ex = d.ex;
+  $('#trendHint').textContent = d.ex ? 'Exemplo. Seu gráfico começa a partir da segunda noite registrada.' : `${TR.list.length} ${TR.list.length === 1 ? 'noite' : 'noites'} · toque numa barra para ver os números`;
+  const avg = k => { const v = TR.list.map(n => n[k]).filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  $('#trendKpis').innerHTML = [['Sono médio', avg('tst')], ['REM médio', avg('R')], ['Profundo médio', avg('D')]]
+    .map(([l, v]) => `<div><dt>${l}</dt><dd>${v == null ? '—' : durShort(v)}</dd></div>`).join('');
+  $('#stackLegend').innerHTML = ['W', 'R', 'L', 'D'].map(k => `<span><i style="background:var(--st-${k.toLowerCase()})"></i>${STAGE_SHORT[k]}</span>`).join('') + '<span><i class="dash"></i>Meta 7 h</span>';
+  const rows = TR.list.slice().reverse().map(n => `<tr><td>${dateTxt(nightDay(n.start))}</td><td>${durShort(n.tst)}</td><td>${durShort(n.R)}</td><td>${durShort(n.D)}</td><td>${durShort(n.L)}</td><td>${durShort(n.waso)}</td><td>${n.latency == null ? '—' : durShort(n.latency)}</td><td>${Math.round(n.eff * 100)}%</td><td>${n.kss || '—'}</td></tr>`).join('');
+  $('#trendTable').innerHTML = `<thead><tr><th>Noite</th><th>Sono</th><th>REM</th><th>Prof.</th><th>Leve</th><th>Acord.</th><th>Lat.</th><th>Efic.</th><th>KSS</th></tr></thead><tbody>${rows}</tbody>`;
+  $('#periodShare').hidden = !canShareFiles();
+  $$('.ctip').forEach(t => { t.hidden = true; });
+  TR.sel = null;
+  drawTrend();
+}
+function hideTips() {
+  $$('.ctip').forEach(t => { t.hidden = true; });
+  if (TR.sel != null) { TR.sel = null; drawTrend(); }
+}
+function showTip(wrap, h, x) {
+  const n = TR.list[h.i], tip = $('.ctip', wrap); if (!n) return;
+  $$('.ctip').forEach(t => { if (t !== tip) t.hidden = true; });
+  const r = (col, lab, v) => `<div class="r">${col ? `<i style="background:var(--st-${col})"></i>` : ''}${lab}<em>${v}</em></div>`;
+  tip.innerHTML = `<b>${dateTxt(nightDay(n.start))}${n.example ? ' · exemplo' : ''}</b>` +
+    r('', 'Sono total', durShort(n.tst)) + r('r', 'REM', durShort(n.R)) + r('d', 'Profundo', durShort(n.D)) + r('l', 'Leve', durShort(n.L)) + r('w', 'Acordado', durShort(n.waso)) +
+    r('', 'Latência', n.latency == null ? '—' : durShort(n.latency)) + r('', 'Sonolência', n.kss ? `${n.kss}/9` : '—') +
+    (n.sess ? '<button type="button">Abrir esta noite</button>' : '');
+  tip.hidden = false;
+  const tw = tip.offsetWidth, right = x + 14 + tw <= wrap.clientWidth;
+  tip.style.left = Math.max(0, right ? x + 14 : x - tw - 14) + 'px';
+  const b = $('button', tip); if (b) b.onclick = () => { hideTips(); UI.showReport(n.sess); };
+}
+function bindChart(wrapSel, key) {
+  const wrap = $(wrapSel), cv = $('canvas', wrap);
+  const at = e => { const rc = cv.getBoundingClientRect(), x = e.clientX - rc.left; return { x, h: TR[key].find(z => x >= z.x0 && x < z.x1) }; };
+  cv.addEventListener('pointerdown', e => { const { x, h } = at(e); if (!h) { hideTips(); return; } TR.sel = h.i; drawTrend(); showTip(wrap, h, x); });
+  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const { x, h } = at(e); if (!h) return; if (TR.sel !== h.i) { TR.sel = h.i; drawTrend(); } showTip(wrap, h, x); });
+  wrap.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTips(); });
+}
+bindChart('#stackWrap', 'hitsS');
+bindChart('#lineWrap', 'hitsL');
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.chart-wrap')) hideTips(); });
+
+function tipsHtml(tips) {
+  const tag = l => l === 'alerta' ? 'Prioridade' : l === 'ok' ? 'Em dia' : 'Atenção';
+  return tips.map(t => `<div class="tipx lvl-${t.level}"><span class="lvl">${tag(t.level)}</span><h3>${esc(t.title)}</h3><p>${esc(t.why)}</p>
+    <ul>${t.do.map(d => `<li>${esc(d)}</li>`).join('')}</ul>
+    <p class="src">Fonte: ${t.ref.map(r => `<a href="https://doi.org/${r.doi}" target="_blank" rel="noopener">${esc(r.t)}</a>`).join(' · ')}</p></div>`).join('');
+}
+function renderAnalysis() {
+  const d = trendData(), A = Core.Analysis.analyze(d.all);
+  $('#analysisCard').innerHTML = `<div class="row"><p class="eyebrow">Análise · últimas ${Math.min(7, A.nights)} noites</p>${d.ex ? '<span class="tag ex">Exemplo</span>' : ''}</div>` +
+    (A.tips.length ? `<div class="tips">${tipsHtml(A.tips)}</div>` : '<p class="sub">Com 3 noites registradas eu monto a análise do seu padrão. Até lá, cada relatório traz a análise da própria noite.</p>');
+}
+function analysisFor(s) {
+  const st = statsOf(s), pool = s.example ? exampleNights() : realNights();
+  const all = pool.some(x => x.id === st.id) ? pool : [st].concat(pool);
+  return { st, all, A: Core.Analysis.analyze(all, st) };
+}
+function reportAnalysis(s) {
+  if (s.mode !== 'night') return '';
+  const { A } = analysisFor(s);
+  return `<div style="display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line);padding-top:14px">
+    <p class="eyebrow">Análise da noite</p>
+    ${A.facts.length ? `<ul class="facts">${A.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+    ${A.tips.length ? `<div class="tips">${tipsHtml(A.tips.slice(0, 3))}</div>` : ''}</div>`;
+}
+
+/* ---------------- PDFs ---------------- */
+async function nightPdf(s, share) {
+  await fontsReady();
+  const sc = scoreSession(s), sum = Core.summarize(s, sc), tot = Math.max(1, sum.W + sum.L + sum.D + sum.R);
+  const { all, A } = s.mode === 'night' ? analysisFor(s) : { all: [], A: null };
+  const doc = new Doc(s.example ? 'Relatório de sono · exemplo' : 'Relatório de sono');
+  doc.eyebrow(s.mode === 'night' ? `Noite de ${dateTxt(nightDay(s.start))}` : `Cochilo de ${dateTxt(s.start)}, ${hm(s.start)}`);
+  doc.text(`${durTxt(sum.tst)} de sono`, { size: 60, weight: 300, font: PRINT.display, lh: 72 });
+  doc.text(`Na cama ${hm(s.start)}–${hm(s.end)} · ${durTxt(sum.inBed)}`, { size: 21, color: PRINT.muted, after: 22 });
+  const cyc = sum.cyclesDone + (sum.lastCycleMin >= 45 ? 1 : 0);
+  doc.stats([['Latência', sum.latency == null ? '—' : durShort(sum.latency)], ['Eficiência', `${Math.round(sum.eff * 100)}%`], ['Ciclos', s.mode === 'night' ? '≈ ' + cyc : '—'],
+    ['Acordado*', durShort(sum.waso)], ['Ronco', s.sensors && s.sensors.mic === false ? '—' : durShort(sum.snore)], ['Sonolência', s.kss ? `${s.kss}/9` : '—']]);
+  doc.chart(340, (c, x, y, w, h) => paintHypno(c, x, y, w, h, s, sc, false, PRINT, 2));
+  doc.table(['Estágio', 'Tempo', '%'], ['W', 'R', 'L', 'D'].map(k => [{ color: PRINT[k], text: STAGE_NAME[k] }, durShort(sum[k]), `${Math.round(sum[k] / tot * 100)}%`]), [.62, .22, .16]);
+  if (s.alarm) {
+    doc.eyebrow('Despertar');
+    let w = `${hm(s.alarm.at)} · ${REASON[s.alarm.reason] || ''}`;
+    if (s.mode === 'night' && s.wakeBy && (s.alarm.reason === 'move' || s.alarm.reason === 'light')) w += ` ${durTxt((s.wakeBy - s.alarm.at) / 60000)} antes do limite.`;
+    doc.text(w, { size: 20, after: 18 });
+  }
+  if (A) {
+    doc.eyebrow('Análise da noite');
+    A.facts.forEach(f => doc.text('•  ' + f, { size: 19, indent: 4, after: 2 }));
+    doc.gap(14);
+    doc.tips(A.tips.slice(0, 3));
+  }
+  if (all.length >= 2) {
+    const list = all.slice(0, 7).reverse();
+    doc.eyebrow(s.example ? 'Últimas noites · exemplo' : 'Últimas noites');
+    doc.chart(320, (c, x, y, w, h) => paintStack(c, x, y, w, h, list, PRINT, { k: 2 }));
+    doc.legend(['W', 'R', 'L', 'D'].map(k => [PRINT[k], STAGE_SHORT[k]]));
+  }
+  doc.text('*Acordado depois de pegar no sono. Profundo e REM são inferidos pela posição no ciclo.', { size: 15, color: PRINT.faint });
+  await deliver(await doc.blob(), `mare-${s.mode === 'night' ? 'noite' : 'cochilo'}-${localDate(s.mode === 'night' ? nightDay(s.start) : s.start)}.pdf`, share);
+}
+async function periodPdf(share) {
+  await fontsReady();
+  const d = trendData(), list = d.list, A = Core.Analysis.analyze(d.all), P = A.period;
+  if (!list.length) { toast('Ainda não há noites para o relatório.'); return; }
+  const doc = new Doc(d.ex ? 'Relatório de sono · exemplo' : 'Relatório de sono');
+  doc.eyebrow(`${list.length} ${list.length === 1 ? 'noite' : 'noites'}${d.ex ? ' · exemplo' : ''}`);
+  doc.text(`${dateTxt(nightDay(list[0].start))} a ${dateTxt(nightDay(list[list.length - 1].start))}`, { size: 46, weight: 300, font: PRINT.display, lh: 58, after: 18 });
+  const avg = k => { const v = list.map(n => n[k]).filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const lat = list.map(n => n.latency).filter(v => v != null).sort((a, b) => a - b);
+  doc.stats([['Sono médio', durShort(avg('tst'))], ['REM médio', durShort(avg('R'))], ['Profundo médio', durShort(avg('D'))],
+    ['Latência (mediana)', lat.length ? durShort(lat[lat.length >> 1]) : '—'], ['Eficiência', `${Math.round(avg('eff') * 100)}%`],
+    ['Regularidade', P.regularity == null ? '—' : `± ${Math.round(P.regularity)} min`]]);
+  doc.eyebrow('Tempo em cada estágio');
+  doc.chart(420, (c, x, y, w, h) => paintStack(c, x, y, w, h, list, PRINT, { k: 2 }));
+  doc.legend(['W', 'R', 'L', 'D'].map(k => [PRINT[k], STAGE_SHORT[k]]).concat([[PRINT.ink, 'Meta 7 h (tracejado)']]));
+  const pair = (a, b) => doc.chart(300, (c, x, y, w, h) => {
+    const gw = (w - 36) / 2;
+    [[a, x], [b, x + gw + 36]].forEach(([key, xx]) => {
+      c.fillStyle = PRINT.ink; c.font = `700 19px ${PRINT.body}`; c.textBaseline = 'alphabetic'; c.fillText(METRICS[key].label, xx, y + 20);
+      paintLine(c, xx, y + 34, gw, h - 34, list, key, PRINT, { k: 2 });
+    });
+  });
+  pair('tst', 'R'); pair('D', 'latency');
+  if (A.tips.length) { doc.eyebrow('Análise e o que melhorar'); doc.tips(A.tips); }
+  doc.eyebrow('Noite a noite');
+  doc.table(['Noite', 'Deitou', 'Acordou', 'Sono', 'REM', 'Prof.', 'Lat.', 'Efic.', 'KSS'],
+    list.slice().reverse().map(n => [dateTxt(nightDay(n.start)), hm(n.start), hm(n.wakeAt), durShort(n.tst), durShort(n.R), durShort(n.D), n.latency == null ? '—' : durShort(n.latency), `${Math.round(n.eff * 100)}%`, n.kss || '—']),
+    [.2, .1, .1, .11, .1, .1, .1, .09, .1]);
+  await deliver(await doc.blob(), `mare-periodo-${localDate(nightDay(list[0].start))}_a_${localDate(nightDay(list[list.length - 1].start))}.pdf`, share);
+}
+$('#periodPdf').onclick = e => busy(e.currentTarget, () => periodPdf(false));
+$('#periodShare').onclick = e => busy(e.currentTarget, () => periodPdf(true));
+
+function renderNights() {
+  renderTrend(); renderAnalysis();
+  const list = loadSessions(), box = $('#nights'); box.innerHTML = '';
+  if (!list.length) {
+    box.appendChild(nightCard(SAMPLE));
+    $('#insight').textContent = 'Suas noites aparecem aqui. Enquanto isso, toque no exemplo para ver um relatório completo.';
+  } else {
+    list.forEach(s => box.appendChild(nightCard(s)));
+    const night = list.filter(s => s.mode === 'night' && s.kss && s.alarm);
+    const byMove = night.filter(s => s.alarm.reason === 'move' || s.alarm.reason === 'light').map(s => s.kss);
+    const byLimit = night.filter(s => s.alarm.reason === 'limit').map(s => s.kss);
+    const avg = a => num(a.reduce((x, y) => x + y, 0) / a.length);
+    $('#insight').innerHTML = (byMove.length >= 2 && byLimit.length >= 2
+      ? `KSS médio ao acordar · pelo movimento: <b>${avg(byMove)}</b> (${byMove.length} noites) · pelo horário limite: <b>${avg(byLimit)}</b> (${byLimit.length} noites). Quanto menor, mais desperto.`
+      : 'Registre a sonolência (KSS) ao acordar por algumas noites. Com 2 despertares por movimento e 2 pelo limite, comparo os dois aqui.');
+  }
+  const last = $('#lastNight'); last.innerHTML = '';
+  last.appendChild(nightCard(list.find(s => s.mode === 'night') || SAMPLE));
+}
+function refresh() { renderNight(); renderNap(); renderNights(); }
+
+function bindPressed(container, key, after) {
+  const btns = $$('[data-v]', container);
+  const sync = () => btns.forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
+  btns.forEach(b => b.onclick = () => { settings[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; saveSettings(); sync(); after && after(); });
+  sync();
+}
+
+/* abas */
+const TABS = ['noite', 'cochilo', 'noites', 'ciencia'];
+function selectTab(name) {
+  TABS.forEach(t => { $('#tab-' + t).setAttribute('aria-selected', String(t === name)); $('#p-' + t).hidden = t !== name; });
+  if (name === 'noites') renderNights();
+  if (name === 'ciencia') requestAnimationFrame(() => drawHypno($('#sciHypno'), SAMPLE, Core.score(SAMPLE.epochs, { mode: 'night' }), false));
+  if (name === 'noite') renderNights();
+  try { history.replaceState(null, '', '#' + name); } catch (e) {}
+}
+TABS.forEach(t => $('#tab-' + t).onclick = () => selectTab(t));
+
+/* controles */
+/* horário de acordar: seletor próprio (rodas de hora e minuto) + ajuste rápido */
+const toMin = t => { const [h, m] = String(t).split(':').map(Number); return ((h || 0) * 60 + (m || 0)) % 1440; };
+const fromMin = m => { m = ((m % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+function setWake(t) { settings.wakeBy = t; saveSettings(); renderNight(); }
+$$('.steps [data-d]').forEach(b => b.addEventListener('click', () => setWake(fromMin(toMin(settings.wakeBy) + +b.dataset.d))));
+const ITEM = 44, HOURS = Array.from({ length: 24 }, (_, i) => i), MINS = Array.from({ length: 12 }, (_, i) => i * 5);
+const Wheel = (el, values) => {
+  el.innerHTML = '<div class="pad"></div>' + values.map((v, i) => `<div class="it" role="option" id="${el.id}-${i}" data-i="${i}">${pad(v)}</div>`).join('') + '<div class="pad"></div>';
+  const items = $$('.it', el);
+  const w = {
+    get i() { return Math.max(0, Math.min(values.length - 1, Math.round(el.scrollTop / ITEM))); },
+    get v() { return values[w.i]; },
+    set(i, smooth) { el.scrollTo({ top: i * ITEM, behavior: smooth ? 'smooth' : 'auto' }); w.mark(i); },
+    mark(i = w.i) {
+      items.forEach((it, k) => { it.classList.toggle('on', k === i); it.setAttribute('aria-selected', String(k === i)); });
+      el.setAttribute('aria-activedescendant', `${el.id}-${i}`);
+    }
+  };
+  let raf = 0;
+  el.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { w.mark(); tsInfo(); }); }, { passive: true });
+  el.addEventListener('click', e => { const it = e.target.closest('.it'); if (it) w.set(+it.dataset.i, true); });
+  el.addEventListener('keydown', e => {
+    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : e.key === 'PageDown' ? 3 : e.key === 'PageUp' ? -3 : 0;
+    if (d) { e.preventDefault(); w.set(Math.max(0, Math.min(values.length - 1, w.i + d)), true); }
+    else if (e.key === 'Enter') { e.preventDefault(); $('#tsSave').click(); }
+  });
+  return w;
+};
+let WH = null, WM = null, sheetReturn = null;
+const sheetTime = () => `${pad(WH.v)}:${pad(WM.v)}`;
+function tsInfo() {
+  if (!WH) return;
+  const wb = nextAt(sheetTime());
+  $('#tsInfo').innerHTML = `Janela ${hm(wb - settings.windowMin * 60000)}–${hm(wb)}. ${bedPlan(wb)}`;
+}
+function openTimeSheet() {
+  if (!WH) { WH = Wheel($('#whH'), HOURS); WM = Wheel($('#whM'), MINS); }
+  sheetReturn = document.activeElement;
+  $('#timeSheet').hidden = false; document.body.style.overflow = 'hidden';
+  const m = toMin(settings.wakeBy), mm = Math.round((m % 60) / 5) % 12;
+  requestAnimationFrame(() => { WH.set(Math.floor(m / 60) % 24); WM.set(mm); tsInfo(); $('#whH').focus({ preventScroll: true }); });
+  try { history.pushState({ mareSheet: 1 }, ''); } catch (e) {}
+}
+function closeTimeSheet(fromHistory) {
+  if ($('#timeSheet').hidden) return;
+  $('#timeSheet').hidden = true;
+  if ($$('.overlay').every(o => o.hidden)) document.body.style.overflow = '';
+  if (!fromHistory) { try { if (history.state && history.state.mareSheet) history.back(); } catch (e) {} }
+  if (sheetReturn && sheetReturn.focus) sheetReturn.focus({ preventScroll: true });
+}
+$('#wakeBtn').addEventListener('click', openTimeSheet);
+$('#tsCancel').addEventListener('click', () => closeTimeSheet());
+$('#tsBackdrop').addEventListener('click', () => closeTimeSheet());
+$('#tsSave').addEventListener('click', () => { setWake(sheetTime()); closeTimeSheet(); toast(`Acordar até ${settings.wakeBy}.`); });
+window.addEventListener('popstate', () => closeTimeSheet(true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#timeSheet').hidden) closeTimeSheet(); });
+bindPressed($('#winChips'), 'windowMin', renderNight);
+bindPressed($('#matSeg'), 'mattress');
+bindPressed($('#sndSeg'), 'sound');
+const customBtn = $('#sndSeg [data-v="custom"]');
+async function renderCustom() {
+  const f = await Files.get('alarm'), info = $('#customInfo');
+  info.hidden = !(settings.sound === 'custom' && f);
+  if (f) { info.textContent = ''; info.append(`Minha música: ${f.name} · `); const t = document.createElement('button'); t.textContent = 'Trocar'; t.onclick = () => $('#customFile').click(); info.append(t); }
+}
+customBtn.onclick = async () => {
+  if (await Files.get('alarm')) { settings.sound = 'custom'; saveSettings(); $$('#sndSeg [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b === customBtn))); renderCustom(); }
+  else $('#customFile').click();
+};
+$$('#sndSeg [data-v]').forEach(b => { if (b !== customBtn) b.addEventListener('click', () => renderCustom()); });
+$('#customFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(f.name)) { toast('Esse arquivo não é de áudio. Escolha um MP3, M4A, OGG ou WAV.'); return; }
+  if (f.size > 40 * 1024 * 1024) { toast('A música passa de 40 MB. Escolha um arquivo menor.'); return; }
+  const saved = await Files.put('alarm', { blob: f, name: f.name, type: f.type });
+  settings.sound = 'custom'; saveSettings();
+  $$('#sndSeg [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b === customBtn)));
+  renderCustom();
+  toast(saved ? `Alarme: ${f.name}. Toque em Ouvir para testar.` : 'Não consegui guardar a música neste navegador. Ela vale só até fechar o app.');
+});
+renderCustom();
+const rampSw = $('#rampSw');
+rampSw.setAttribute('aria-checked', String(settings.ramp));
+rampSw.onclick = () => { settings.ramp = !settings.ramp; rampSw.setAttribute('aria-checked', String(settings.ramp)); saveSettings(); };
+bindPressed($('#napList'), 'napMin', renderNap);
+bindPressed($('#rangeSeg'), 'range', () => renderTrend());
+bindPressed($('#metricSeg'), 'metric', () => drawTrend());
+const micSw = $('#micSw');
+micSw.setAttribute('aria-checked', String(settings.mic));
+micSw.onclick = () => { settings.mic = !settings.mic; micSw.setAttribute('aria-checked', String(settings.mic)); saveSettings(); };
+$('#preview').onclick = () => AudioOut.preview(settings.sound);
+$$('.tabs button').forEach(b => b.addEventListener('click', () => { if (!Tracker.sess) AudioOut.stop(); }));
+$('#startNight').onclick = () => startSession('night');
+$('#startNap').onclick = () => startSession('nap');
+
+/* tela de sono */
+$('#sleep').addEventListener('pointerdown', e => { if (!e.target.closest('#holdStop')) UI.wake(); });
+const hold = $('#holdStop'); let holdT = null;
+hold.addEventListener('pointerdown', e => { e.preventDefault(); UI.wake(); hold.classList.add('holding'); holdT = setTimeout(() => {
+  hold.classList.remove('holding');
+  const s = Tracker.sess;
+  if (Task.required() && s && s.alarm && s.snoozeUntil) Task.start({ onDone: () => finish() }); // na soneca, encerrar também pede a tarefa
+  else finish('manual');
+}, 1500); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hold.addEventListener(ev, () => { hold.classList.remove('holding'); clearTimeout(holdT); }));
+hold.addEventListener('contextmenu', e => e.preventDefault());
+
+/* alarme */
+$('#alStop').onclick = () => { if (Task.required()) Task.start({ onDone: () => finish() }); else finish(); };
+$('#alSnooze').onclick = () => {
+  const s = Tracker.sess; if (!s) return;
+  Alarm.silence(); s.snoozeUntil = Date.now() + 5 * 60000; s.snoozes = (s.snoozes || 0) + 1;
+  UI.hide('#alarm'); UI.wake();
+  $('#slLine').textContent = `Soneca até ${hm(s.snoozeUntil)}.`;
+};
+
+/* ---------------- tarefa para desligar ---------------- */
+const TASKS = {
+  math: { label: 'Contas', goal: { facil: 3, medio: 3, dificil: 4 }, title: n => `Resolva ${n} contas` },
+  shake: { label: 'Sacudir', goal: { facil: 25, medio: 50, dificil: 90 }, title: n => `Sacuda o celular ${n} vezes` },
+  memory: { label: 'Memória', goal: { facil: 4, medio: 6, dificil: 8 }, title: n => `Repita a sequência de ${n} quadrados` },
+  walk: { label: 'Andar', goal: { facil: 20, medio: 40, dificil: 70 }, title: n => `Ande ${n} passos com o celular na mão` }
+};
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const Task = {
+  active: false, preview: false, kind: null, goal: 0, done: 0, onDone: null, idleT: null, watchT: null, memT: [], handler: null,
+  required() { return !!(settings.task && TASKS[settings.task]); },
+  start(o = {}) {
+    this.reset();
+    this.kind = o.kind || settings.task; this.preview = !!o.preview; this.onDone = o.onDone || null;
+    this.goal = TASKS[this.kind].goal[settings.taskLevel] || TASKS[this.kind].goal.medio; this.done = 0; this.active = true;
+    $('#alarm .al-center').hidden = true; $('#alarm .al-actions').hidden = true; $('#alTask').hidden = false;
+    $('#tkExit').hidden = !this.preview;
+    $('#tkEyebrow').textContent = this.preview ? 'Teste da tarefa' : 'Para desligar';
+    $('#tkTitle').textContent = TASKS[this.kind].title(this.goal);
+    this.note(this.preview ? 'No teste não toca som.' : '');
+    UI.show('#alarm');
+    this.duck();
+    ({ math: () => this.mathView(), shake: () => this.moveView('shake'), walk: () => this.moveView('walk'), memory: () => this.memView() })[this.kind]();
+    this.progress();
+  },
+  reset() {
+    this.active = false; clearTimeout(this.idleT); clearTimeout(this.watchT); this.memT.forEach(clearTimeout); this.memT = [];
+    if (this.handler) { window.removeEventListener('devicemotion', this.handler); this.handler = null; }
+    $('#alTask').hidden = true; $('#alarm .al-center').hidden = false; $('#alarm .al-actions').hidden = false;
+  },
+  note(t) { $('#tkNote').textContent = t; },
+  progress() {
+    const p = Math.min(100, Math.round(this.done / this.goal * 100));
+    $('#tkBar').style.width = p + '%'; $('#tkBarWrap').setAttribute('aria-valuenow', String(p));
+  },
+  duck() { // som baixo e sem vibração enquanto você faz a tarefa
+    if (Alarm.ringing) { AudioOut.level(.3); Vib.stop(); this.note('Som baixo enquanto você faz a tarefa.'); }
+    this.touch();
+  },
+  touch() {
+    clearTimeout(this.idleT);
+    if (Alarm.ringing && AudioOut.lvl > .5) { AudioOut.level(.3); Vib.stop(); this.note('Som baixo enquanto você faz a tarefa.'); }
+    this.idleT = setTimeout(() => { if (this.active && Alarm.ringing) { AudioOut.level(1); Vib.start(); this.note('Voltou a tocar: continue a tarefa para desligar.'); } }, 20000);
+  },
+  step() { this.done++; this.progress(); this.touch(); if (this.done >= this.goal) this.complete(); },
+  complete() {
+    const prev = this.preview, cb = this.onDone;
+    this.reset();
+    if (prev) { UI.hide('#alarm'); toast('Tarefa concluída. De manhã vai ser assim.'); return; }
+    if (cb) cb();
+  },
+  // ---- contas ----
+  mathView() {
+    $('#tkBody').innerHTML = `<p class="tk-prob" id="tkProb"></p><div class="tk-ans" id="tkAns" aria-live="polite">&nbsp;</div>
+      <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join('')}
+      <button type="button" data-k="del" aria-label="Apagar">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">OK</button></div>`;
+    this.entry = '';
+    $$('#tkBody .keypad button').forEach(b => b.addEventListener('click', () => this.key(b.dataset.k)));
+    this.mathNew();
+  },
+  mathNew() {
+    const L = settings.taskLevel; let a, b, c, txt, ans;
+    if (L === 'facil') { a = rnd(12, 49); b = rnd(12, 49); txt = `${a} + ${b}`; ans = a + b; }
+    else if (L === 'dificil') { a = rnd(6, 9); b = rnd(12, 24); c = rnd(13, Math.min(59, a * b - 5)); txt = `${a} × ${b} − ${c}`; ans = a * b - c; }
+    else { a = rnd(3, 9); b = rnd(11, 19); c = rnd(11, 49); txt = `${a} × ${b} + ${c}`; ans = a * b + c; }
+    this.ans = ans; this.entry = '';
+    $('#tkProb').textContent = `${txt} = ?`; $('#tkAns').innerHTML = '&nbsp;';
+  },
+  key(k) {
+    this.touch();
+    const box = $('#tkAns');
+    if (k === 'del') this.entry = this.entry.slice(0, -1);
+    else if (k === 'ok') {
+      if (!this.entry) return;
+      if (+this.entry === this.ans) { this.step(); if (this.active) { this.note('Certo.'); this.mathNew(); } return; }
+      box.classList.remove('bad'); void box.offsetWidth; box.classList.add('bad');
+      this.note('Errou. Outra conta.'); setTimeout(() => this.active && this.mathNew(), 450); return;
+    } else if (this.entry.length < 4) this.entry += k;
+    box.textContent = this.entry || ' ';
+  },
+  // ---- sacudir / andar ----
+  moveView(kind) {
+    $('#tkBody').innerHTML = `<p class="tk-count"><span id="tkNum">0</span><small>/ ${this.goal}</small></p>
+      <p class="tk-hint">${kind === 'shake' ? 'Sacuda o celular com força, para cima e para baixo.' : 'Levante e ande segurando o celular. Sacudir parado não conta.'}</p>`;
+    let ema = null, lp = null, mean = null, prev = null, last = 0, got = false, armed = true;
+    this.handler = e => {
+      const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+      got = true;
+      const t = e.timeStamp || performance.now(), m = Math.hypot(g.x, g.y, g.z);
+      if (kind === 'shake') {
+        const a = e.acceleration && e.acceleration.x != null ? Math.hypot(e.acceleration.x, e.acceleration.y, e.acceleration.z)
+          : (ema = ema == null ? m : ema + .1 * (m - ema), Math.abs(m - ema));
+        if (a > 13 && armed && t - last > 200) { armed = false; last = t; this.step(); $('#tkNum') && ($('#tkNum').textContent = this.done); }
+        else if (a < 6) armed = true;
+      } else {
+        lp = lp == null ? m : lp + .25 * (m - lp); mean = mean == null ? lp : mean + .03 * (lp - mean);
+        if (prev != null && prev > mean + 1.2 && lp < prev && prev < mean + 8 && t - last > 300) { last = t; this.step(); $('#tkNum') && ($('#tkNum').textContent = this.done); }
+        prev = lp;
+      }
+    };
+    window.addEventListener('devicemotion', this.handler);
+    this.watchT = setTimeout(() => { // sem sensor: troca para contas
+      if (this.active && !got) { const keep = this.onDone, pv = this.preview; this.start({ kind: 'math', onDone: keep, preview: pv }); this.note('O sensor de movimento não respondeu. Troquei para contas.'); }
+    }, 4000);
+  },
+  // ---- memória ----
+  memView() {
+    $('#tkBody').innerHTML = `<p class="tk-hint" id="tkMem">Observe a sequência…</p>
+      <div class="mem-grid" id="tkGrid">${Array.from({ length: 9 }, (_, i) => `<button type="button" data-c="${i}" aria-label="Quadrado ${i + 1}"></button>`).join('')}</div>`;
+    $$('#tkGrid button').forEach(b => b.addEventListener('click', () => this.memTap(+b.dataset.c, b)));
+    this.memNew();
+  },
+  memNew() {
+    this.memT.forEach(clearTimeout); this.memT = [];
+    this.seq = []; for (let i = 0; i < this.goal; i++) { let c; do c = rnd(0, 8); while (c === this.seq[i - 1]); this.seq.push(c); }
+    this.pos = 0; this.memState = 'show'; this.done = 0; this.progress();
+    $('#tkMem').textContent = 'Observe a sequência…';
+    const cells = $$('#tkGrid button');
+    this.seq.forEach((c, i) => {
+      this.memT.push(setTimeout(() => cells[c].classList.add('lit'), 700 + i * 650));
+      this.memT.push(setTimeout(() => cells[c].classList.remove('lit'), 700 + i * 650 + 420));
+    });
+    this.memT.push(setTimeout(() => { this.memState = 'input'; $('#tkMem').textContent = `Sua vez: toque na mesma ordem (0/${this.goal}).`; }, 700 + this.seq.length * 650));
+  },
+  memTap(c, btn) {
+    this.touch();
+    if (this.memState !== 'input') return;
+    if (c === this.seq[this.pos]) {
+      btn.classList.add('lit'); setTimeout(() => btn.classList.remove('lit'), 180);
+      this.pos++; $('#tkMem').textContent = `Sua vez: toque na mesma ordem (${this.pos}/${this.goal}).`;
+      this.step();
+    } else {
+      this.memState = 'wait'; btn.classList.add('miss');
+      const g = $('#tkGrid'); g.classList.remove('bad'); void g.offsetWidth; g.classList.add('bad');
+      $('#tkMem').textContent = 'Errou. Observe de novo.';
+      this.memT.push(setTimeout(() => { btn.classList.remove('miss'); this.active && this.memNew(); }, 900));
+    }
+  }
+};
+$('#alTask').addEventListener('pointerdown', () => Task.active && Task.touch());
+$('#tkExit').addEventListener('click', () => { Task.reset(); UI.hide('#alarm'); });
+
+function renderTask() {
+  const on = Task.required();
+  $('#lvlSeg').hidden = !on; $('#taskInfo').hidden = !on; $('#taskTry').hidden = !on;
+  if (!on) return;
+  const n = TASKS[settings.task].goal[settings.taskLevel];
+  const ex = { facil: '37 + 26', medio: '7 × 13 + 24', dificil: '8 × 17 − 43' }[settings.taskLevel];
+  $('#taskInfo').textContent = {
+    math: `${n} contas como ${ex}, num teclado grande. Errou, vem outra.`,
+    shake: `${n} sacudidas fortes.`,
+    memory: `Uma sequência de ${n} quadrados acesos; errou, recomeça com outra.`,
+    walk: `${n} passos com o celular na mão: obriga você a sair da cama.`
+  }[settings.task] + ' Vale para a noite e para o cochilo.';
+}
+bindPressed($('#taskSeg'), 'task', renderTask);
+bindPressed($('#lvlSeg'), 'taskLevel', renderTask);
+renderTask();
+const snoozeSw = $('#snoozeSw');
+snoozeSw.setAttribute('aria-checked', String(settings.snooze !== false));
+snoozeSw.onclick = () => { settings.snooze = settings.snooze === false; snoozeSw.setAttribute('aria-checked', String(settings.snooze)); saveSettings(); };
+$('#taskTry').onclick = async () => {
+  if (!Task.required()) return;
+  if (settings.task === 'shake' || settings.task === 'walk') {
+    const p = await Motion.request();
+    if (p !== 'granted') { toast('Sem acesso ao sensor de movimento. Libere nas permissões do navegador ou escolha outra tarefa.'); return; }
+  }
+  Task.start({ preview: true });
+};
+
+/* teste de sensores */
+const Test = {
+  on: false, t: null, ts: null,
+  async toggle() {
+    if (this.on) return this.stop();
+    AudioOut.unlock();
+    const perm = await Motion.request();
+    if (perm === 'granted') Motion.start();
+    let mic = false;
+    if (settings.mic && navigator.mediaDevices) { try { await Sound.start(AudioOut.ctx); mic = true; } catch (e) {} }
+    if (perm !== 'granted' && !mic) { $('#testLog').textContent = 'Sem permissão para acelerômetro e microfone.'; return; }
+    this.on = true; $('#testBtn').textContent = 'Parar teste';
+    $('#testLog').textContent = `Lendo ${perm === 'granted' ? 'acelerômetro' : ''}${perm === 'granted' && mic ? ' e ' : ''}${mic ? 'microfone' : ''}…`;
+    let movesSeen = 0;
+    this.t = setInterval(() => {
+      const mul = SENS[settings.mattress];
+      $('#mMove').style.width = Math.min(100, Motion.peek() / (Motion.thr(mul) * 5) * 100) + '%';
+      $('#mSound').style.width = Sound.on ? Math.max(0, Math.min(100, (Sound.db - Sound.base) / 30 * 100)) + '%' : '0%';
+    }, 120);
+    this.ts = setInterval(() => {
+      const f = Motion.flush(SENS[settings.mattress]);
+      if (Motion.on && Motion.events === 0) $('#testLog').textContent = 'O acelerômetro não está enviando dados. Em computador isso é normal; teste no celular.';
+      else if (f.mv) { movesSeen++; $('#testLog').textContent = `Movimento detectado (intensidade ${num(f.I)}). Total: ${movesSeen}.`; }
+    }, 1000);
+  },
+  stop() { clearInterval(this.t); clearInterval(this.ts); this.on = false; Motion.stop(); Sound.stop(); $('#testBtn').textContent = 'Iniciar teste'; $('#mMove').style.width = '0'; $('#mSound').style.width = '0'; }
+};
+$('#testBtn').onclick = () => Test.toggle();
+$('#testCard').addEventListener('toggle', () => { if (!$('#testCard').open && Test.on) Test.stop(); });
+
+/* sessão interrompida */
+(function checkActive() {
+  const a = store.get(KEY.active, null); if (!a || !a.epochs || !a.epochs.length) { store.del(KEY.active); return; }
+  const s = unpack(a), b = $('#banner');
+  b.innerHTML = `<span>Uma sessão de ${dateTxt(s.start)}, ${hm(s.start)}, ficou aberta: o app foi fechado antes do despertar.</span><div class="actions"><button class="btn-ghost" id="bnSave">Salvar o que foi medido</button><button class="btn-ghost" id="bnDrop">Descartar</button></div>`;
+  b.hidden = false;
+  $('#bnSave').onclick = () => { s.end = s.start + s.epochs.length * 30000; s.alarm = s.alarm || { at: s.end, reason: 'interrupted' }; saveSession(s); store.del(KEY.active); b.hidden = true; refresh(); UI.showReport(s); };
+  $('#bnDrop').onclick = () => { store.del(KEY.active); b.hidden = true; };
+})();
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Tracker.sess) Wake.on(); });
+window.addEventListener('beforeunload', e => { if (Tracker.sess) { e.preventDefault(); e.returnValue = ''; } });
+let rz = null;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!$('#report').hidden && UI.current) drawHypno($('#rpHypno'), UI.current.s, UI.current.sc, false); renderNights(); }, 150); });
+setInterval(() => { if (!Tracker.sess) { renderNight(); renderNap(); } }, 30000);
+
+refresh();
+const h = (location.hash || '').slice(1);
+selectTab(TABS.includes(h) ? h : 'noite');
+/* Constância: publica um resumo das noites (mesma origem) para o app de metas ler */
+function constanciaSync() {
+  try {
+    const list = loadSessions().filter(s => s.mode === 'night' && !s.example).map(statsOf).filter(n => n.tst >= 60)
+      .map(n => ({ id: n.sess.id, start: n.sess.start, end: n.sess.end, tst: Math.round(n.tst), eff: Math.round(n.eff * 1000) / 1000, kss: n.sess.kss || null, latency: n.latency == null ? null : Math.round(n.latency), D: Math.round(n.D), R: Math.round(n.R), waso: Math.round(n.waso) }));
+    localStorage.setItem('mare.summary.v1', JSON.stringify(list));
+  } catch (e) {}
+}
+{ const orig = saveSession; saveSession = function (s) { orig(s); setTimeout(constanciaSync, 0); }; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) constanciaSync(); });
+setTimeout(constanciaSync, 300);
+
+})();
+</script>
+</body>
+</html>
