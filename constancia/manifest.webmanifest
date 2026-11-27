@@ -1,7 +1,7 @@
 {
  "name": "Constância",
  "short_name": "Constância",
- "description": "Metas, foco, treino, dieta, sono, agenda e notas num app só.",
+ "description": "Metas, foco, treino e cardio, dieta, sono, agenda e notas num app só.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
@@ -19,6 +19,28 @@
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "any maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Planejar amanhã",
+   "url": "./#amanha"
+  },
+  {
+   "name": "Agenda",
+   "url": "./#agenda"
+  },
+  {
+   "name": "Notas",
+   "url": "./#notas"
+  },
+  {
+   "name": "Treino",
+   "url": "./#treino"
+  },
+  {
+   "name": "Foco",
+   "url": "./#foco"
   }
  ]
 }

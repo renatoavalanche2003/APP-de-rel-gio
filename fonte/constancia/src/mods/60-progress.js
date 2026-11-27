@@ -40,8 +40,18 @@ function metricDefs() {
       const defs = {
         freq: { label: "Dias treinados", unit: "dias", agg: "sum", kind: "bar", target: null, weeklyTarget: weekTarget(), data: () => { const m = new Map(); for (const w of Object.values(S.workouts)) m.set(w.date, 1); return m; } },
         min: { label: "Tempo de treino", unit: "min", agg: "sum", kind: "bar", data: () => per(w => num(w.durationMin)) },
-        vol: { label: "Volume (kg × reps)", unit: "kg", agg: "sum", kind: "bar", data: () => per(w => (w.exercises || []).reduce((s, e) => s + setStats(e.sets).vol, 0)) }
+        vol: { label: "Volume (kg × reps)", unit: "kg", agg: "sum", kind: "bar", data: () => per(w => (w.exercises || []).reduce((s, e) => s + setStats(e.sets).vol, 0)) },
+        ckm: { label: "Cardio · distância", unit: "km", agg: "sum", kind: "bar", data: () => { const m = new Map(); for (const x of cardioHistory()) m.set(x.date, (m.get(x.date) || 0) + num(x.c.km)); for (const [k, v] of m) if (!v) m.delete(k); return m; } },
+        cmin: { label: "Cardio · tempo", unit: "min", agg: "sum", kind: "bar", data: () => { const m = new Map(); for (const x of cardioHistory()) m.set(x.date, (m.get(x.date) || 0) + num(x.c.min)); return m; } },
+        chr: { label: "Cardio · FC média", unit: "bpm", agg: "avg", kind: "line", data: () => { const m = new Map(), n = new Map(); for (const x of cardioHistory()) if (num(x.c.hrAvg)) { m.set(x.date, (m.get(x.date) || 0) + num(x.c.hrAvg)); n.set(x.date, (n.get(x.date) || 0) + 1); } for (const [k, v] of m) m.set(k, v / n.get(k)); return m; } }
       };
+      const cmods = [...new Set(cardioHistory().map(x => x.c.mod))];
+      for (const k of cmods) {
+        const md = CARDIO[k] || CARDIO.outro, list = () => cardioHistory().filter(x => x.c.mod === k);
+        if (md.pace === "km") defs["pace:" + k] = { label: `${md.l} · pace (min/km)`, unit: "/km", agg: "avg", kind: "line", pace: true, lowerBetter: true, data: () => { const m = new Map(), n = new Map(); for (const x of list()) if (x.c.pace && x.c.km >= .5) { m.set(x.date, (m.get(x.date) || 0) + x.c.pace); n.set(x.date, (n.get(x.date) || 0) + 1); } for (const [d, v] of m) m.set(d, v / n.get(d)); return m; } };
+        else if (md.dist) defs["spd:" + k] = { label: `${md.l} · velocidade média`, unit: "km/h", agg: "avg", kind: "line", data: () => { const m = new Map(); for (const x of list()) if (x.c.kmh) m.set(x.date, x.c.kmh); return m; } };
+        if (md.dist) defs["dist:" + k] = { label: `${md.l} · distância`, unit: "km", agg: "sum", kind: "bar", data: () => { const m = new Map(); for (const x of list()) if (x.c.km) m.set(x.date, (m.get(x.date) || 0) + x.c.km); return m; } };
+      }
       for (const x of exs) defs["ex:" + x.name] = { label: `${x.name} · 1RM estimado`, unit: "kg", agg: "max", kind: "line", data: () => { const m = new Map(); for (const h of exHistory(x.name)) m.set(h.date, Math.max(m.get(h.date) || 0, h.e1rm)); return m; } };
       for (const x of exs) defs["top:" + x.name] = { label: `${x.name} · carga máxima`, unit: "kg", agg: "max", kind: "line", data: () => { const m = new Map(); for (const h of exHistory(x.name)) m.set(h.date, Math.max(m.get(h.date) || 0, h.top.kg)); return m; } };
       return defs;
@@ -76,7 +86,7 @@ function metricDefs() {
   }
   return {};
 }
-const fmtVal = (v, def) => v == null ? "—" : def.clock ? minToHm(v * 60) : def.unit === "h" ? fmtMin(v * 60) : `${fmtNum(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10)}${def.unit ? (def.unit === "%" ? "%" : " " + def.unit) : ""}`;
+const fmtVal = (v, def) => v == null ? "—" : def.pace ? fmtPace(v) + "/km" : def.clock ? minToHm(v * 60) : def.unit === "h" ? fmtMin(v * 60) : `${fmtNum(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10)}${def.unit ? (def.unit === "%" ? "%" : " " + def.unit) : ""}`;
 function progChart(pts, def, tone) {
   const W = 360, H = 200, L = 44, R = 10, T = 14, B = 26, vals = pts.map(p => p.v).filter(v => v != null);
   if (!vals.length) return `<div class="empty">Ainda não há dados para este gráfico no período.</div>`;
@@ -84,7 +94,7 @@ function progChart(pts, def, tone) {
   if (def.kind === "line") { const pd = (hi - lo) * 0.15 || 1; lo = Math.max(0, lo - pd); hi += pd; } else hi = hi * 1.1 || 1;
   const n = pts.length, bw = (W - L - R) / n, x = i => L + i * bw + bw / 2, y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(def.label)}">`;
-  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3; s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 3}" text-anchor="end">${def.clock ? minToHm(v * 60) : fmtNum(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10)}</text>`; }
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3; s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 3}" text-anchor="end">${def.pace ? fmtPace(v) : def.clock ? minToHm(v * 60) : fmtNum(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10)}</text>`; }
   const step = Math.ceil(n / 8);
   pts.forEach((p, i) => { if (i % step === 0 || i === n - 1) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(p.label)}</text>`; });
   if (def.kind === "bar") pts.forEach((p, i) => { if (p.v == null || p.v <= 0) return; const met = def.target && p.v >= def.target; s += `<rect x="${x(i) - Math.max(2, bw * .34)}" y="${y(p.v)}" width="${Math.max(4, bw * .68)}" height="${Math.max(1, y(lo) - y(p.v))}" rx="2.5" fill="var(--${tone})" opacity="${met ? 1 : .62}"/>`; });
@@ -114,7 +124,7 @@ VIEWS.progresso = function viewProgresso() {
   const half = Math.floor(vals.length / 2), a1 = half ? vals.slice(0, half).reduce((a, b) => a + b, 0) / half : null, a2 = half ? vals.slice(-half).reduce((a, b) => a + b, 0) / half : null;
   const trend = a1 && a2 != null ? (a2 - a1) / Math.abs(a1) * 100 : null;
   h += `<section class="card prog" style="--tone:var(--${tone})"><div class="row"><b class="grow">${esc(def.label)}</b><span class="small muted">por ${ser.unit}</span></div>${progChart(ser.pts, d2, tone)}</section>`;
-  h += `<div class="stats">${def.agg === "sum" && !def.clock ? `<div class="stat"><b class="num">${fmtVal(total, def)}</b><span>total no período</span></div>` : `<div class="stat"><b class="num">${fmtVal(vals[vals.length - 1], def)}</b><span>mais recente</span></div>`}<div class="stat"><b class="num">${fmtVal(avg, def)}</b><span>média por ${ser.unit} com dado</span></div><div class="stat"><b class="num ${trend == null ? "" : trend >= 0 ? "up" : "down"}">${trend == null || !isFinite(trend) ? "—" : (trend >= 0 ? "+" : "") + Math.round(trend) + "%"}</b><span>tendência (2ª metade × 1ª)</span></div></div>`;
+  h += `<div class="stats">${def.agg === "sum" && !def.clock ? `<div class="stat"><b class="num">${fmtVal(total, def)}</b><span>total no período</span></div>` : `<div class="stat"><b class="num">${fmtVal(vals[vals.length - 1], def)}</b><span>mais recente</span></div>`}<div class="stat"><b class="num">${fmtVal(avg, def)}</b><span>média por ${ser.unit} com dado</span></div><div class="stat"><b class="num ${trend == null ? "" : (def.lowerBetter ? trend <= 0 : trend >= 0) ? "up" : "down"}">${trend == null || !isFinite(trend) ? "—" : (trend >= 0 ? "+" : "") + Math.round(trend) + "%"}</b><span>tendência (2ª metade × 1ª)</span></div></div>`;
   if (ps.area === "peso") {
     const list = Object.values(S.body || {}).sort((a, b) => b.date.localeCompare(a.date));
     h += `<section class="sec"><div class="sec-head"><span class="eyebrow">Registros de peso</span><button class="btn sm" data-a="logBody">+ Registrar peso</button></div>${list.length ? `<div class="box hist">${list.slice(0, 40).map((b, i) => { const prev = list[i + 1]; const dl = prev ? num(b.kg) - num(prev.kg) : null; return `<div class="hist-row"><b class="num">${fmtNum(num(b.kg))} kg</b><div class="grow small"><b>${fmtDay(b.date)}</b>${num(b.waist) ? ` · cintura ${fmtNum(num(b.waist))} cm` : ""}${dl != null ? ` · <span class="${dl <= 0 ? "up" : "down"}">${dl > 0 ? "+" : ""}${fmtNum(Math.round(dl * 10) / 10)} kg</span>` : ""}${b.note ? `<p>${esc(b.note)}</p>` : ""}</div><button class="x" data-a="delBody" data-id="${b.id}" aria-label="Apagar">×</button></div>`; }).join("")}</div>` : `<div class="empty">Registre o peso de manhã, em jejum, uma ou duas vezes por semana. A média semanal mostra a tendência melhor que o número de um dia, que oscila com água e glicogênio.</div>`}</section>`;

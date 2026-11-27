@@ -25,22 +25,31 @@ function occRow(o, showDate) {
     <span class="ev-meta small muted">${o.ev.repeat && o.ev.repeat !== "none" ? REPEAT[o.ev.repeat] : ""}${o.ev.remind !== "" && o.ev.remind != null ? `${o.ev.repeat && o.ev.repeat !== "none" ? " · " : ""}lembrete ${REMIND[String(o.ev.remind)].toLowerCase()}` : ""}</span></button></div>`;
 }
 VIEWS.agenda = function viewAgenda() {
+  const sub = state.agSub || "cal";
+  let top = `<div class="sec-head"><h1 class="h-sec">Agenda</h1><button class="btn" data-a="newEvent" data-d="${sub === "amanha" ? planDay() : state.agDay || today()}">+ Compromisso</button></div>`;
+  top += seg("ag", { cal: "Calendário", amanha: "Planejar amanhã" }, sub, "agSub");
+  const main = sub === "amanha" ? viewPlanner() : viewAgendaCal();
+  const side = sub === "amanha" ? plannerSide() : todoPanel("agenda");
+  return top + `<div class="split"><div class="split-main">${main}</div><aside class="split-side" aria-label="Para fazer">${side}</aside></div>`;
+};
+function viewAgendaCal() {
   const [y, m] = (state.agMonth || today().slice(0, 7)).split("-").map(Number), month = `${y}-${pad(m)}`;
   const sel = state.agDay || today();
   const first = new Date(y, m - 1, 1), start = addDays(ymd(first), -((first.getDay() + 6) % 7)), end = addDays(start, 41);
   const occ = occurrences(start, end), byDay = {};
   for (const o of occ) (byDay[o.date] ||= []).push(o);
-  let h = `<div class="sec-head"><h1 class="h-sec">Agenda</h1><button class="btn" data-a="newEvent" data-d="${sel}">+ Compromisso</button></div>`;
-  h += `<div class="row"><button class="icon-btn" data-a="agNav" data-v="-1" aria-label="Mês anterior">‹</button><h2 class="grow" style="text-align:center;font-family:var(--f-display);font-size:22px;text-transform:uppercase">${MES[m - 1]} ${y}</h2><button class="btn sm ghost" data-a="agToday">Hoje</button><button class="icon-btn" data-a="agNav" data-v="1" aria-label="Próximo mês">›</button></div>`;
+  let h = `<div class="row"><button class="icon-btn" data-a="agNav" data-v="-1" aria-label="Mês anterior">‹</button><h2 class="grow" style="text-align:center;font-family:var(--f-display);font-size:22px;text-transform:uppercase">${MES[m - 1]} ${y}</h2><button class="btn sm ghost" data-a="agToday">Hoje</button><button class="icon-btn" data-a="agNav" data-v="1" aria-label="Próximo mês">›</button></div>`;
   h += `<div class="cal agcal">${["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map(d => `<span class="h">${d}</span>`).join("")}`;
   for (let i = 0; i < 42; i++) {
     const d = addDays(start, i); if (i >= 35 && d.slice(0, 7) !== month) break;
     const list = byDay[d] || [];
-    h += `<button class="${d.slice(0, 7) !== month ? "out" : ""} ${d === today() ? "today" : ""} ${d === sel ? "sel" : ""}" data-a="agDay" data-v="${d}" aria-label="${fmtDay(d)}${list.length ? ", " + list.length + " compromissos" : ""}"><span>${parseYmd(d).getDate()}</span><small class="evdots">${list.slice(0, 4).map(o => `<i style="background:var(--${o.ev.color || "teal"})"></i>`).join("")}</small></button>`;
+    const nt = pending().filter(n => n.due === d).length;
+    h += `<button class="${d.slice(0, 7) !== month ? "out" : ""} ${d === today() ? "today" : ""} ${d === sel ? "sel" : ""}" data-a="agDay" data-v="${d}" aria-label="${fmtDay(d)}${list.length ? ", " + list.length + " compromissos" : ""}${nt ? ", " + nt + " tarefas" : ""}"><span>${parseYmd(d).getDate()}</span><small class="evdots">${list.slice(0, 4).map(o => `<i style="background:var(--${o.ev.color || "teal"})"></i>`).join("")}${nt ? `<i class="sq"></i>` : ""}</small></button>`;
   }
   h += `</div>`;
-  const dayList = occurrences(sel, sel);
-  h += `<section class="sec"><div class="sec-head"><span class="eyebrow">${sel === today() ? "Hoje · " : ""}${fmtDay(sel)}</span><button class="link" data-a="newEvent" data-d="${sel}">adicionar neste dia</button></div>${dayList.length ? `<div class="list">${dayList.map(o => occRow(o)).join("")}</div>` : `<div class="empty">Nada marcado neste dia.</div>`}</section>`;
+  const dayList = occurrences(sel, sel), dayTasks = notesAll().filter(n => n.due === sel).sort(byUrgency);
+  h += `<section class="sec"><div class="sec-head"><span class="eyebrow">${sel === today() ? "Hoje · " : sel === addDays(today(), 1) ? "Amanhã · " : ""}${fmtDay(sel)}</span><button class="link" data-a="newEvent" data-d="${sel}">adicionar neste dia</button></div>${dayList.length ? `<div class="list">${dayList.map(o => occRow(o)).join("")}</div>` : `<div class="empty">Nada marcado neste dia.</div>`}
+    ${dayTasks.length ? `<div class="small muted">Tarefas com prazo neste dia</div><div class="todos">${dayTasks.map(n => todoRow(n)).join("")}</div>` : ""}</section>`;
   const up = occurrences(addDays(sel, 1), addDays(sel, 7));
   if (up.length) h += `<section class="sec"><span class="eyebrow">Próximos 7 dias</span><div class="list">${up.slice(0, 14).map(o => occRow(o, true)).join("")}</div></section>`;
   const ns = notifyState();
@@ -133,66 +142,85 @@ Object.assign(FORMS, {
   }
 });
 
-/* ---------- Notas avulsas ---------- */
-const NOTE_TONES = ["amber", "blue", "green", "pink", "violet", "slate"];
-const notesSorted = () => Object.values(S.notes || {}).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
-function noteBody(n, max = 12) {
-  return (n.text || "").split("\n").slice(0, max).map((l, i) => {
-    const m = l.match(/^\s*(?:[-*]\s*)?\[( |x|X)\]\s*(.*)$/);
-    if (m) return `<button class="nchk ${m[1] !== " " ? "on" : ""}" data-a="noteTick" data-id="${n.id}" data-l="${i}" aria-pressed="${m[1] !== " "}"><i></i><span>${esc(m[2])}</span></button>`;
-    return l.trim() ? `<p>${esc(l)}</p>` : `<p class="gap"></p>`;
-  }).join("") + ((n.text || "").split("\n").length > max ? `<p class="muted">…</p>` : "");
+
+/* ---------- Planejar o dia seguinte ---------- */
+function planDay() { const d = state.planDay; return d && d > today() ? d : addDays(today(), 1); }
+const hmMin = t => { const [h, m] = String(t || "").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+const minHm = m => { m = Math.max(0, Math.min(1439, Math.round(m))); return pad(Math.floor(m / 60)) + ":" + pad(m % 60); };
+function planSuggestions() {
+  const out = [];
+  for (const g of goalsActive().filter(g => g.type === "tempo")) {
+    const per = g.period === "dia" ? num(g.target) : g.period === "semana" ? Math.max(30, Math.round(num(g.target) / 6 / 15) * 15) : 60;
+    out.push({ t: g.name, c: catTone(g.cat), min: Math.min(240, per || 60), k: "meta" });
+  }
+  for (const t of Object.values(S.templates)) out.push({ t: "Treino · " + t.name, c: "red", min: 60, k: "treino" });
+  if (!Object.keys(S.templates).length) out.push({ t: "Treino", c: "red", min: 60, k: "treino" });
+  out.push({ t: "Cardio", c: "blue", min: 30, k: "treino" });
+  const seen = new Set(out.map(x => norm(x.t)));
+  for (const ev of Object.values(S.events || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))) { if (seen.has(norm(ev.title))) continue; seen.add(norm(ev.title)); out.push({ t: ev.title, c: ev.color || "teal", min: ev.time && ev.end ? hmMin(ev.end) - hmMin(ev.time) : 60, k: "rec" }); if (out.length > 14) break; }
+  return out;
 }
-function noteCard(n) {
-  return `<article class="note-card" style="--tone:var(--${n.color || "amber"});--tone-soft:var(--${n.color || "amber"}-soft)">
-    <div class="note-head">${n.title ? `<b>${esc(n.title)}</b>` : ""}<span class="grow"></span><button class="x pin ${n.pinned ? "on" : ""}" data-a="notePin" data-id="${n.id}" aria-pressed="${!!n.pinned}" aria-label="${n.pinned ? "Desafixar" : "Fixar"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg></button></div>
-    <div class="note-body">${noteBody(n)}</div>
-    <button class="note-edit small muted" data-a="editNote" data-id="${n.id}">Editado ${fmtShort(ymd(new Date(n.updatedAt || Date.now())))} · editar</button></article>`;
-}
-function quickNote(where) {
-  return `<form data-form="note" class="quick-note"><textarea id="qn-${where}" name="text" placeholder="Anotar algo… (use [ ] no início da linha para virar checklist)" rows="2"></textarea><button class="btn" type="submit">Salvar nota</button></form>`;
-}
-VIEWS.notas = function viewNotas() {
-  const q = norm(state.noteQ || ""), all = notesSorted(), list = q ? all.filter(n => norm(n.title + " " + n.text).includes(q)) : all;
-  let h = `<div class="sec-head"><h1 class="h-sec">Notas</h1></div>` + quickNote("notas");
-  if (all.length > 3) h += `<input class="search" id="noteQ" data-bind-note="1" type="search" placeholder="Buscar nas notas…" value="${esc(state.noteQ || "")}">`;
-  if (!all.length) return h + `<div class="empty"><b>Nenhuma nota ainda</b>Lembretes rápidos, listas de compras, ideias, pendências do plantão. Fixe as importantes e elas aparecem na tela Hoje.</div>`;
-  const pinned = list.filter(n => n.pinned), rest = list.filter(n => !n.pinned);
-  if (pinned.length) h += `<section class="sec"><span class="eyebrow">Fixadas</span><div class="notes">${pinned.map(noteCard).join("")}</div></section>`;
-  if (rest.length) h += `<section class="sec">${pinned.length ? `<span class="eyebrow">Outras</span>` : ""}<div class="notes">${rest.map(noteCard).join("")}</div></section>`;
-  if (!list.length) h += `<div class="empty">Nada encontrado para “${esc(state.noteQ)}”.</div>`;
+function viewPlanner() {
+  const d = planDay(), occ = occurrences(d, d), timed = occ.filter(o => o.ev.time), allDay = occ.filter(o => !o.ev.time);
+  const iv = timed.filter(o => o.ev.end && o.ev.end > o.ev.time).map(o => [hmMin(o.ev.time), hmMin(o.ev.end)]).sort((a, b) => a[0] - b[0]);
+  let planned = 0, cur = null; for (const [a, b] of iv) { if (!cur || a > cur[1]) { if (cur) planned += cur[1] - cur[0]; cur = [a, b]; } else cur[1] = Math.max(cur[1], b); } if (cur) planned += cur[1] - cur[0];
+  const ntasks = pending().filter(n => n.due === d).length;
+  const isTom = d === addDays(today(), 1);
+  let h = `<div class="row"><button class="icon-btn" data-a="planNav" data-v="-1" aria-label="Dia anterior" ${isTom ? "disabled" : ""}>‹</button><div class="grow" style="text-align:center"><span class="eyebrow">${isTom ? "Amanhã" : "Planejando"}</span><h2 style="font-family:var(--f-display);font-size:24px;text-transform:uppercase">${fmtDay(d)}</h2></div><button class="icon-btn" data-a="planNav" data-v="1" aria-label="Próximo dia">›</button></div>`;
+  h += `<div class="stats"><div class="stat"><b class="num">${occ.length}</b><span>${occ.length === 1 ? "compromisso" : "compromissos"}</span></div><div class="stat"><b class="num">${planned ? fmtMin(planned) : "—"}</b><span>de horário ocupado</span></div><div class="stat"><b class="num">${timed.length ? timed[0].ev.time : "—"}</b><span>primeiro horário</span></div></div>`;
+  const sg = planSuggestions();
+  h += `<form data-form="planQuick" class="plan-quick card" data-keep="pq-t"><div class="pq-row"><label class="field"><span>Início</span><input id="pq-s" type="time" name="time" value="${esc(state.pqTime || "")}"></label><label class="field"><span>Fim</span><input id="pq-e" type="time" name="end"></label><label class="field grow"><span>O que vai fazer</span><input id="pq-t" name="title" list="pqList" placeholder="ex.: Estudar cardiologia, academia, plantão" autocomplete="off" required></label></div>
+    <datalist id="pqList">${sg.map(x => `<option value="${esc(x.t)}">`).join("")}</datalist><input type="hidden" name="color" value="${esc(state.pqColor || "teal")}">
+    <div class="pq-row"><label class="field"><span>Lembrete</span><select id="pq-r" name="remind">${Object.entries(REMIND).map(([k, l]) => `<option value="${k}" ${k === "15" ? "selected" : ""}>${l}</option>`).join("")}</select></label><span class="grow"></span><button class="btn" type="submit">Adicionar ao dia</button></div>
+    ${sg.length ? `<div class="chips sm">${sg.slice(0, 12).map((x, i) => `<button type="button" class="chipbtn" data-a="pqSug" data-i="${i}" style="--c:var(--${x.c});--c-soft:var(--${x.c}-soft)">${esc(x.t)}</button>`).join("")}</div>` : ""}</form>`;
+  const today1 = occurrences(today(), today()).filter(o => (o.ev.repeat || "none") === "none" && !occ.some(x => norm(x.ev.title) === norm(o.ev.title) && x.ev.time === o.ev.time));
+  if (isTom && today1.length) h += `<button class="btn ghost" data-a="copyToday">Copiar ${today1.length === 1 ? "o compromisso" : `os ${today1.length} compromissos`} de hoje para amanhã</button>`;
+  // linha do tempo
+  const hs = timed.map(o => +o.ev.time.slice(0, 2)), from = Math.min(6, ...hs), to = Math.max(23, ...hs);
+  h += `<section class="timeline">${allDay.length ? `<div class="tl-row allday"><span class="tl-h">dia todo</span><div class="tl-items">${allDay.map(o => tlItem(o)).join("")}</div></div>` : ""}`;
+  for (let hr = from; hr <= to; hr++) {
+    const items = timed.filter(o => +o.ev.time.slice(0, 2) === hr);
+    const busy = timed.some(o => o.ev.end && hmMin(o.ev.time) < hr * 60 && hmMin(o.ev.end) > hr * 60 && +o.ev.time.slice(0, 2) !== hr);
+    h += `<div class="tl-row ${busy ? "busy" : ""}"><span class="tl-h num">${pad(hr)}:00</span><div class="tl-items">${items.map(o => tlItem(o)).join("")}${items.length ? "" : `<button class="tl-add" data-a="planAt" data-h="${pad(hr)}:00" aria-label="Adicionar às ${pad(hr)}:00">${busy ? "" : "+"}</button>`}</div></div>`;
+  }
+  h += `</section>`;
   return h;
-};
+}
+function tlItem(o) {
+  return `<button class="tl-item" style="--tone:var(--${o.ev.color || "teal"});--tone-soft:var(--${o.ev.color || "teal"}-soft)" data-a="editEvent" data-id="${o.ev.id}" data-d="${o.date}"><b>${esc(o.ev.title)}</b><span class="small">${evWhen(o)}${o.ev.repeat && o.ev.repeat !== "none" ? " · " + REPEAT[o.ev.repeat].toLowerCase() : ""}${o.ev.remind !== "" && o.ev.remind != null ? " · lembrete" : ""}</span></button>`;
+}
+function plannerSide() {
+  const d = planDay(), t = today(), isTom = d === addDays(t, 1);
+  const forDay = notesAll().filter(n => n.due === d).sort(byUrgency);
+  const carry = pending().filter(n => n.due !== d && ((n.due && n.due <= t) || (!n.due && nPrio(n) >= 2))).sort(byUrgency).slice(0, 15);
+  return `<section class="todo-panel" style="--tone:var(--amber);--tone-soft:var(--amber-soft)"><div class="sec-head"><h2 class="h-sec">Tarefas ${isTom ? "de amanhã" : "do dia"}</h2></div>
+    ${quickTask("plan", d === addDays(t, 1) ? "amanha" : d)}
+    ${forDay.length ? `<div class="todos">${forDay.map(n => todoRow(n)).join("")}</div>` : `<div class="empty small">Nenhuma tarefa com prazo ${isTom ? "amanhã" : "neste dia"}.</div>`}
+    ${carry.length ? `<div class="todo-g">Trazer para ${isTom ? "amanhã" : fmtShort(d)}</div><div class="todos">${carry.map(n => todoRow(n, `<button class="btn sm ghost mv" data-a="toDay" data-id="${n.id}" data-d="${d}" aria-label="Mover para ${isTom ? "amanhã" : fmtShort(d)}">→ ${isTom ? "amanhã" : fmtShort(d).split(" ")[0]}</button>`)).join("")}</div><p class="small muted" style="margin:0">Atrasadas, de hoje e de prioridade alta ou média sem prazo.</p>` : ""}</section>`;
+}
 Object.assign(A, {
-  notePin(el) { const n = clone(S.notes[el.dataset.id]); n.pinned = !n.pinned; put("notes", n.id, n); },
-  noteTick(el) {
-    const n = clone(S.notes[el.dataset.id]), lines = n.text.split("\n"), i = +el.dataset.l;
-    lines[i] = lines[i].replace(/\[( |x|X)\]/, m => m === "[ ]" ? "[x]" : "[ ]"); n.text = lines.join("\n"); n.updatedAt = Date.now(); put("notes", n.id, n);
+  agSub(el) { state.agSub = el.dataset.v; if (el.dataset.v === "amanha") state.planDay = null; render(); },
+  planNav(el) { const n = addDays(planDay(), +el.dataset.v); state.planDay = n > today() ? n : null; render(); },
+  planAt(el) { state.pqTime = el.dataset.h; const s = $("#pq-s"); if (s) { s.value = el.dataset.h; const e = $("#pq-e"); if (e) e.value = ""; } const t = $("#pq-t"); if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); t.focus(); } },
+  pqSug(el) {
+    const x = planSuggestions()[+el.dataset.i]; if (!x) return; const f = $('form[data-form="planQuick"]'); if (!f) return;
+    const E = f.elements; E.title.value = x.t; E.color.value = x.c; state.pqColor = x.c;
+    if (E.time.value && x.min) E.end.value = minHm(hmMin(E.time.value) + x.min);
+    if (!E.time.value) E.time.focus(); else E.title.focus();
   },
-  editNote(el) {
-    const n = S.notes[el.dataset.id]; if (!n) return;
-    openSheet("Nota", `<form data-form="noteEdit" data-id="${n.id}"><label class="field"><span>Título (opcional)</span><input id="n-t" name="title" value="${esc(n.title || "")}"></label>
-      <label class="field"><span>Texto</span><textarea id="n-x" name="text" style="min-height:220px">${esc(n.text || "")}</textarea></label>
-      <div class="field"><span>Cor</span><div class="swatches">${NOTE_TONES.map(t => `<label><input type="radio" name="color" value="${t}" ${t === (n.color || "amber") ? "checked" : ""}><i style="background:var(--${t})"></i></label>`).join("")}</div></div>
-      <label class="row small"><input type="checkbox" id="n-p" name="pinned" ${n.pinned ? "checked" : ""}> Fixar (aparece na tela Hoje)</label>
-      <button class="btn big" type="submit">Salvar</button><button class="btn danger" type="button" data-a="delNote" data-id="${n.id}">Excluir nota</button></form>`, `var(--${n.color || "amber"})`);
+  copyToday(el) {
+    const d = addDays(today(), 1); let n = 0;
+    for (const o of occurrences(today(), today())) { if ((o.ev.repeat || "none") !== "none") continue; if (occurrences(d, d).some(x => norm(x.ev.title) === norm(o.ev.title) && x.ev.time === o.ev.time)) continue; const id = uid(); put("events", id, { ...clone(o.ev), id, date: d, done: {}, createdAt: Date.now() }); n++; }
+    toast(n ? `${n} compromissos copiados para amanhã` : "Os compromissos de hoje já estão em amanhã.");
   },
-  delNote(el) { if (!armed(el)) return; del("notes", el.dataset.id); closeSheet(); }
+  planTomorrow() { state.tab = "agenda"; state.agSub = "amanha"; state.planDay = null; try { history.replaceState(null, "", "#amanha"); } catch {} render(); window.scrollTo(0, 0); }
 });
 Object.assign(FORMS, {
-  note(f, fd) {
-    const text = String(fd.get("text") || "").trim(); if (!text) return;
-    const lines = text.split("\n"), title = lines.length > 1 && lines[0].length <= 60 && !/^\s*(?:[-*]\s*)?\[/.test(lines[0]) ? lines[0] : "";
-    const id = uid(); put("notes", id, { id, title, text: title ? lines.slice(1).join("\n").trim() : text, pinned: state.tab === "hoje", color: "amber", createdAt: Date.now(), updatedAt: Date.now() });
-    f.reset(); toast(state.tab === "hoje" ? "Nota fixada na tela Hoje" : "Nota salva");
-  },
-  noteEdit(f, fd) {
-    const n = clone(S.notes[f.dataset.id]); if (!n) return closeSheet();
-    Object.assign(n, { title: String(fd.get("title") || "").trim(), text: String(fd.get("text") || ""), color: fd.get("color") || "amber", pinned: !!fd.get("pinned"), updatedAt: Date.now() });
-    put("notes", n.id, n); closeSheet();
+  planQuick(f, fd) {
+    const title = String(fd.get("title") || "").trim(); if (!title) return;
+    const time = String(fd.get("time") || ""), end = time ? String(fd.get("end") || "") : "", d = planDay(), id = uid();
+    put("events", id, { id, title, date: d, time, end: end && end > time ? end : "", repeat: "none", until: "", remind: time ? String(fd.get("remind") ?? "") : "", notes: "", color: fd.get("color") || "teal", done: {}, createdAt: Date.now() });
+    state.pqTime = end && end > time ? end : ""; state.pqColor = "teal";
+    renderKeep("pq-t"); toast(`Adicionado ${time ? "às " + time : "(dia todo)"}`);
   }
-});
-document.addEventListener("input", e => {
-  const t = e.target;
-  if (t.dataset && t.dataset.bindNote) { state.noteQ = t.value; const pos = t.selectionStart; renderDeferred = false; render(); const n = $("#noteQ"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }
 });

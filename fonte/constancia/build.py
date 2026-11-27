@@ -111,8 +111,9 @@ def icon(n):
         for xx in (x, 512 - x - 28): d.rounded_rectangle([xx * k, (256 - h / 2) * k, (xx + 28) * k, (256 + h / 2) * k], radius=8 * k, fill=c)
     return im
 for n, name in ((192, 'icon-192.png'), (512, 'icon-512.png'), (180, 'apple-touch-icon.png')): icon(n).save(os.path.join(PWA, 'icons', name))
-json.dump({"name": "Constância", "short_name": "Constância", "description": "Metas, foco, treino, dieta, sono, agenda e notas num app só.", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#EDF0F3", "theme_color": "#EDF0F3", "lang": "pt-BR",
-           "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
+json.dump({"name": "Constância", "short_name": "Constância", "description": "Metas, foco, treino e cardio, dieta, sono, agenda e notas num app só.", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#EDF0F3", "theme_color": "#EDF0F3", "lang": "pt-BR",
+           "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}],
+           "shortcuts": [{"name": "Planejar amanhã", "url": "./#amanha"}, {"name": "Agenda", "url": "./#agenda"}, {"name": "Notas", "url": "./#notas"}, {"name": "Treino", "url": "./#treino"}, {"name": "Foco", "url": "./#foco"}]},
           open(os.path.join(PWA, 'manifest.webmanifest'), 'w', encoding='utf8'), ensure_ascii=False, indent=1)
 wr(os.path.join(PWA, 'sw.js'), '''const CACHE = "constancia-''' + time.strftime('%Y%m%d%H%M%S') + r'''";
 const FILES = ["./", "index.html", "sono/", "sono/index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "libs/pdf.min.js", "libs/pdf.worker.min.js", "libs/mammoth.browser.min.js"];
