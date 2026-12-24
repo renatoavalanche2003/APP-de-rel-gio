@@ -40,6 +40,7 @@ VIEWS.hoje = function viewHoje() {
   L += `<section class="sec" style="--tone:var(--teal);--tone-soft:var(--teal-soft)"><div class="sec-head"><h2 class="h-sec">Agenda</h2><span class="row"><button class="btn sm soft" data-a="newEvent" data-d="${t}">+ Adicionar</button><button class="link" data-a="tab" data-to="agenda">ver tudo</button></span></div>
     ${todayOcc.length ? `<div class="list">${todayOcc.map(o => occRow(o)).join("")}</div>` : `<div class="empty">Nada marcado para hoje.</div>`}</section>`;
   L += tomorrowCard();
+  L += ptHojeCard();
   R += todoPanel("hoje");
   if (gs.length) {
     R += `<section class="sec"><div class="sec-head"><h2 class="h-sec">Metas</h2><button class="link" style="--tone:var(--blue)" data-a="tab" data-to="metas">ver todas</button></div><div class="box">`;

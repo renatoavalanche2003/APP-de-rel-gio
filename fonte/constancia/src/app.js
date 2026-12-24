@@ -98,7 +98,7 @@ const del = (c, id) => { store.del(c, id); scheduleRender(); };
 const doc = id => S.docs[id] || null;
 
 /* ---------- estado de tela ---------- */
-const TABS = ["hoje", "metas", "foco", "treino", "dieta", "agenda", "notas", "sono", "progresso", "mascotes"];
+const TABS = ["hoje", "metas", "foco", "treino", "dieta", "agenda", "notas", "sono", "progresso", "mascotes", "pacientes"];
 const VIEWS = { metas: () => viewMetas(), treino: () => viewTreino(), dieta: () => viewDieta() }; // módulos registram as outras seções
 const TICKS = []; // funções chamadas a cada segundo pelos módulos
 const AFTER_RENDER = [];
